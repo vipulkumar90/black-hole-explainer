@@ -214,7 +214,17 @@
     },
     "hawking": {
       "title": "Hawking radiation",
-      "teaser": "Black holes aren’t forever. They glow, very faintly, and slowly evaporate."
+      "teaser": "Black holes aren’t forever. They glow, very faintly, and slowly evaporate.",
+      "body": "In the 1970s Stephen Hawking showed that black holes are not perfectly black. Quantum effects at the horizon make them glow very faintly, and the glow carries energy away, so the hole slowly shrinks. The lighter the black hole, the hotter it glows and the faster it disappears. Try a mass.",
+      "widget": {
+        "mass": "Black hole mass",
+        "temperature": "Temperature",
+        "lifetime": "Time to evaporate",
+        "stage": {
+          "hot": "Hotter than the 2.7 K afterglow of the Big Bang that fills space, so this black hole loses more energy than it absorbs. It is shrinking.",
+          "cold": "Colder than the 2.7 K afterglow that fills space, so it absorbs more than it emits and is not shrinking yet. Its evaporation time is far longer than the age of the universe (13.8 billion years): for any real black hole, effectively forever."
+        }
+      }
     },
     "myths": {
       "title": "Myths vs facts",
