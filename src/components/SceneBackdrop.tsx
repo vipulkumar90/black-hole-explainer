@@ -23,7 +23,14 @@ export type SceneHandle = {
   stopStar: () => void
   /** A PNG of the current view at an exact size (null if it could not be made). */
   snapshot: (width: number, height: number) => Promise<Blob | null>
+  /** Picture quality: 'auto' adapts to the device, 'high' is sharper and redraws detail when still. */
+  setQuality: (q: 'auto' | 'high') => void
+  /** Look: 0 = real (Doppler brightness), 1 = cinematic (film-style even glow). */
+  setCinema: (v: number) => void
 }
+
+/** Renderer methods added by the picture-quality work; optional so an older renderer still runs. */
+type QualityApi = { setQuality?: (q: 'auto' | 'high') => void; setCinema?: (v: number) => void }
 import './SceneBackdrop.css'
 
 /** Below this the labels would collide with the screen edge; the caption carries the explanation instead. */
@@ -60,6 +67,9 @@ type Props = {
   onStarPhase?: (phase: StarPhase | null, finished: boolean) => void
   /** Told whether the live WebGL picture is running (false: the static drawing is shown instead). */
   onWebgl?: (ok: boolean) => void
+  /** Sandbox: picture quality and look (story keeps the defaults). */
+  quality?: 'auto' | 'high'
+  cinema?: number
 }
 
 export function SceneBackdrop({
@@ -73,6 +83,8 @@ export function SceneBackdrop({
   handleRef,
   onStarPhase,
   onWebgl,
+  quality = 'auto',
+  cinema = 0,
 }: Props) {
   const { t } = useTranslation()
   const wrap = useRef<HTMLDivElement>(null)
@@ -110,6 +122,16 @@ export function SceneBackdrop({
     gravityRef.current = gravity
     rendererRef.current?.setGravity(gravity)
   }, [gravity])
+  const qualityRef = useRef(quality)
+  const cinemaRef = useRef(cinema)
+  useEffect(() => {
+    qualityRef.current = quality
+    ;(rendererRef.current as QualityApi | null)?.setQuality?.(quality)
+  }, [quality])
+  useEffect(() => {
+    cinemaRef.current = cinema
+    ;(rendererRef.current as QualityApi | null)?.setCinema?.(cinema)
+  }, [cinema])
   useEffect(() => {
     dopplerRef.current = doppler
     rendererRef.current?.setDoppler(doppler)
@@ -145,12 +167,16 @@ export function SceneBackdrop({
     renderer.setGravity(gravityRef.current, true)
     renderer.setDoppler(dopplerRef.current, true)
     rendererRef.current = renderer
+    ;(renderer as QualityApi).setQuality?.(qualityRef.current)
+    ;(renderer as QualityApi).setCinema?.(cinemaRef.current)
     renderer.setStarListener((p, finished) => starPhaseRef.current?.(p, finished))
     if (handleRef)
       handleRef.current = {
         feedStar: () => renderer.feedStar(),
         stopStar: () => renderer.stopStar(),
         snapshot: (w, h) => renderer.snapshot(w, h),
+        setQuality: (q) => (renderer as QualityApi).setQuality?.(q),
+        setCinema: (v) => (renderer as QualityApi).setCinema?.(v),
       }
 
     const measure = () => {

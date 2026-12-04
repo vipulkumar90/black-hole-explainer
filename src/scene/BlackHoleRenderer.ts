@@ -9,11 +9,15 @@
  *  - the camera: callers set a *target* orbit; each frame eases toward it (see camera.ts)
  *  - the "quality governor", which lowers render resolution when frames are slow and raises it back
  *  - the optional "Feed it a star" effect (feedStar): runs the starFeed choreography and uploads its glowing blobs
+ *  - the picture-quality pipeline (see postfx.ts and quality.ts): render scale up to native, high-quality supersampling
+ *    when the camera rests, a bloom glow driven by setCinema, and a contrast-adaptive sharpen at native resolution
  */
 
 import fragSrc from './blackhole.frag.glsl?raw'
 import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
 import { showHud } from './hud'
+import { PostFX } from './postfx'
+import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
 import { MAX_BLOBS, STAR_FEED_POSES, starFeedFrame, type StarFeedFrame, type StarPhase } from './starFeed'
 import { computeView, type View } from './view'
 
@@ -51,6 +55,7 @@ const UNIFORMS = [
   'uBlobB',
   'uBlobBound',
   'uDiskGain',
+  'uCinema', // film look 0..1; the shader may not have it (yet), so the location can be null
 ] as const
 
 type Options = {
@@ -62,6 +67,12 @@ type Options = {
   exact?: boolean
 }
 
+/** 'auto' adapts to the device; 'high' renders native resolution and supersamples edges while the camera rests. */
+export type Quality = 'auto' | 'high'
+
+/** Contrast-adaptive sharpen amount used when the picture is upscaled to the screen (0..1). */
+const SHARPEN = 0.6
+
 export class BlackHoleRenderer {
   private canvas: HTMLCanvasElement
   private opts: Options
@@ -71,6 +82,7 @@ export class BlackHoleRenderer {
   private shaders: WebGLShader[] = [] // alive only between link() and finishInit()
   private ready = false // true once the program is linked and its uniforms are set up
   private initRaf = 0
+  private post: PostFX | null = null // off-screen passes (bloom, sharpen, supersampling); null until built or if unavailable
   private u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {}
 
   // loop state
@@ -113,6 +125,16 @@ export class BlackHoleRenderer {
   private sustained = readSpeed() // render pixels per frame the device kept up with (0 = unknown)
   private sized = false // the first resize picks its scale from `sustained`
   private fps = 0
+  private readonly dpr: number // native pixel ratio (render pixels per CSS pixel for a pixel-perfect picture)
+  private rw = 1 // size the scene was last drawn at (the canvas itself is native size while post-processing)
+  private rh = 1
+
+  // picture quality
+  private quality: Quality = 'auto'
+  private cinema = 0
+  private lastMoveAt = 0 // last time anything on screen changed (camera, sliders, size); high quality waits REST_MS after it
+  private accumOn = false // high quality is refining a resting picture
+  private accumN = 0 // frames blended into the running picture since it last changed
 
   /** Returns null when WebGL2 is unavailable or the shader fails, so the caller can show the static fallback. */
   static create(canvas: HTMLCanvasElement, opts: Options): BlackHoleRenderer | null {
@@ -130,11 +152,11 @@ export class BlackHoleRenderer {
     this.canvas = canvas
     this.opts = opts
     this.gl = gl
-    // Ray marching is per-pixel expensive, so render a little below native resolution. Phones get a higher ceiling than
-    // before (pixel ratio up to 2): the pinned scene is a small strip there, so it can afford the pixels, and the
-    // governor below backs off on a phone that can't.
-    const dpr = Math.min(devicePixelRatio || 1, opts.coarsePointer ? 2 : 1.5)
-    this.maxScale = dpr * (opts.coarsePointer ? 0.9 : 0.85)
+    // Ray marching is per-pixel expensive, but the ceiling is native resolution (pixel ratio up to 1.5, phones 2) so a
+    // fast device is razor sharp; the governor below backs off on one that can't keep up.
+    const dpr = nativeDpr(devicePixelRatio, opts.coarsePointer)
+    this.dpr = dpr
+    this.maxScale = scaleCeiling(dpr)
     this.scale = Math.min(this.maxScale, 1.1) // until the first size is known (see resize)
     this.steps = opts.coarsePointer ? 180 : 300 // (also for saved pictures: a phone GPU must finish the frame quickly)
     this.frameBudget = opts.coarsePointer ? 1000 / 30 : 1000 / 60
@@ -148,6 +170,7 @@ export class BlackHoleRenderer {
   private initGL() {
     const gl = this.gl
     this.ready = false
+    this.post = null // after a lost context its GL objects are dead: just drop them
     cancelAnimationFrame(this.initRaf)
 
     const prog = this.link(VERT, fragSrc)
@@ -158,6 +181,7 @@ export class BlackHoleRenderer {
     // would stall the page for the whole compile (hundreds of ms on a phone). So poll for completion instead.
     const parallel = gl.getExtension('KHR_parallel_shader_compile')
     const start = () => {
+      this.buildPost()
       this.ready = true
       cancelAnimationFrame(this.raf) // play() may already have started a loop while the compile was running
       if (this.running && !this.lost) this.raf = requestAnimationFrame(this.tick)
@@ -210,6 +234,27 @@ export class BlackHoleRenderer {
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
   }
 
+  /** Builds the post-processing passes (small shaders). If that fails the picture is simply drawn straight to the canvas. */
+  private buildPost() {
+    try {
+      this.post = new PostFX(this.gl)
+    } catch (e) {
+      console.warn('[black hole] post-processing unavailable', e)
+      this.post = null
+    }
+    if (this.view) this.resize() // the canvas size depends on whether post-processing is on
+  }
+
+  /**
+   * Post-processing is on for the live scene (except reduced motion, whose still pictures stay exactly as they were
+   * unless Cinema is raised) and for saved pictures only in high quality.
+   */
+  private usePost(): boolean {
+    if (!this.post) return false
+    if (this.opts.exact) return this.quality === 'high'
+    return !(this.opts.reducedMotion && this.cinema === 0)
+  }
+
   /** Starts compiling and linking; the result is read later in finishInit. */
   private link(vs: string, fs: string) {
     const gl = this.gl
@@ -248,8 +293,31 @@ export class BlackHoleRenderer {
 
   // ---------- public API ----------
 
+  /** 'auto' (default) or 'high': native resolution plus 2x2 supersampling once the camera has rested a moment. */
+  setQuality(q: Quality) {
+    this.quality = q
+    this.touch()
+    if (this.view) this.resize()
+    this.requestDraw()
+  }
+
+  /** Film look 0..1: strength of the bloom glow and (in the shader, when it supports it) the cinematic disk. */
+  setCinema(v: number) {
+    this.cinema = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
+    this.touch()
+    if (this.view) this.resize()
+    this.requestDraw()
+  }
+
+  /** Something on screen changed: restart the resting timer and the supersampling. */
+  private touch() {
+    this.lastMoveAt = performance.now()
+    this.accumN = 0
+  }
+
   /** New framing after a resize. */
   setView(view: View, cssW: number, cssH: number) {
+    this.touch()
     this.view = view
     this.cssW = Math.max(1, cssW)
     this.cssH = Math.max(1, cssH)
@@ -260,6 +328,7 @@ export class BlackHoleRenderer {
   /** Where the camera should go. `immediate` skips the easing (e.g. on first mount). */
   setOrbit(o: Orbit, immediate = false) {
     this.target = { ...o }
+    this.touch()
     if (immediate) this.orbit = { ...o }
     this.requestDraw()
   }
@@ -267,6 +336,7 @@ export class BlackHoleRenderer {
   /** 0 = light travels straight, 1 = real bending. Glides to the new value unless `immediate`. */
   setGravity(g: number, immediate = false) {
     this.gravityTarget = Math.min(1, Math.max(0, g))
+    this.touch()
     if (immediate) this.gravity = this.gravityTarget
     this.requestDraw()
   }
@@ -274,6 +344,7 @@ export class BlackHoleRenderer {
   /** 0 = no Doppler beaming (the disk looks even all round), 1 = real. Glides unless `immediate`. */
   setDoppler(d: number, immediate = false) {
     this.dopplerTarget = Math.min(1, Math.max(0, d))
+    this.touch()
     if (immediate) this.doppler = this.dopplerTarget
     this.requestDraw()
   }
@@ -370,6 +441,8 @@ export class BlackHoleRenderer {
     if (this.starStart >= 0) this.stopStar() // cut short: nothing is drawn while paused
     this.running = false
     cancelAnimationFrame(this.raf)
+    this.accumOn = false // single still frames from here on, until the loop runs again
+    this.accumN = 0
     if (this.sustained) {
       try {
         localStorage.setItem(SPEED_KEY, String(Math.round(this.sustained)))
@@ -396,6 +469,8 @@ export class BlackHoleRenderer {
     })
     if (!r) return null
     try {
+      r.setQuality(this.quality) // a saved picture takes the high-quality path (supersampled) when that mode is on
+      r.setCinema(this.cinema)
       r.setOrbit(this.target, true)
       r.setGravity(this.gravityTarget, true)
       r.setDoppler(this.dopplerTarget, true)
@@ -420,6 +495,8 @@ export class BlackHoleRenderer {
 
   dispose() {
     this.pause()
+    this.post?.dispose()
+    this.post = null
     cancelAnimationFrame(this.pendingDraw)
     cancelAnimationFrame(this.initRaf)
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
@@ -457,7 +534,9 @@ export class BlackHoleRenderer {
         this.scale = Math.min(this.maxScale, Math.max(MIN_SCALE, Math.sqrt(this.sustained / (this.cssW * this.cssH))))
       }
     }
-    const s = this.opts.exact ? 1 : this.scale
+    // With post-processing the canvas is always native size (the final pass upscales and sharpens into it) and the scene
+    // is drawn at the render scale inside a texture; without it the canvas itself is the render size, as it always was.
+    const s = this.usePost() ? (this.opts.exact ? 1 : this.dpr) : this.opts.exact ? 1 : this.scale
     const w = Math.max(1, Math.round(this.cssW * s))
     const h = Math.max(1, Math.round(this.cssH * s))
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -470,11 +549,59 @@ export class BlackHoleRenderer {
     const v = this.view
     if (!v || this.lost || !this.ready) return
     const gl = this.gl
-    const { width: w, height: h } = this.canvas
-    gl.viewport(0, 0, w, h)
+    const post = this.usePost() ? this.post : null
+    const high = this.quality === 'high'
+    // Render size: the canvas itself, or (post-processing) the render scale inside a native-size texture. A resting
+    // high-quality picture is drawn at native resolution.
+    let { width: w, height: h } = this.canvas
+    let rs = this.opts.exact ? 1 : this.scale
+    if (post) {
+      post.resize(w, h)
+      if (this.accumOn) rs = this.opts.exact ? 1 : this.dpr
+      w = Math.min(w, Math.max(1, Math.round(this.cssW * rs)))
+      h = Math.min(h, Math.max(1, Math.round(this.cssH * rs)))
+    }
+    this.rw = w
+    this.rh = h
+    // Saved pictures are supersampled with 4 samples in one go; the live scene refines one sample per frame.
+    const passes = post && this.opts.exact && high ? 4 : 1
+    gl.useProgram(this.prog)
+    for (let i = 0; i < passes; i++) {
+      const accum = passes > 1 || (!!post && this.accumOn)
+      const n = passes > 1 ? i : this.accumN
+      const [jx, jy] = accum ? jitter(n) : [0, 0] // sub-pixel shift of the picture (render pixels)
+      if (post) post.beginScene(w, h, accum ? accumWeight(n) : 1)
+      else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.viewport(0, 0, w, h)
+      }
+      gl.useProgram(this.prog)
+      this.drawScene(t, w, h, jx, jy)
+      if (passes > 1) gl.finish() // keep each heavy pass a separate GPU job
+    }
+    if (post) {
+      const bp = bloomParams(this.cinema)
+      const upscaled = !this.opts.exact && !this.accumOn && !isNativeScale(rs, this.dpr)
+      post.present({
+        renderW: w,
+        renderH: h,
+        outW: this.canvas.width,
+        outH: this.canvas.height,
+        bloom: bp.strength,
+        threshold: bp.threshold,
+        sharpen: upscaled ? SHARPEN : 0, // already native (or supersampled): nothing to sharpen
+      })
+      if (this.accumOn) this.accumN++
+    }
+  }
+
+  /** One pass of the scene shader into whatever framebuffer is bound (size w x h; the picture shifted by jx, jy pixels). */
+  private drawScene(t: number, w: number, h: number, jx: number, jy: number) {
+    const v = this.view!
+    const gl = this.gl
     const k = w / this.cssW
     gl.uniform2f(this.u.uResolution!, w, h)
-    gl.uniform2f(this.u.uCenter!, v.cx * k, (this.cssH - v.cy) * k)
+    gl.uniform2f(this.u.uCenter!, v.cx * k + jx, (this.cssH - v.cy) * k + jy)
     gl.uniform1f(this.u.uTanHalf!, v.tanHalf)
     gl.uniform1f(this.u.uTime!, t)
     gl.uniform1f(this.u.uDist!, this.orbit.dist)
@@ -485,6 +612,7 @@ export class BlackHoleRenderer {
     gl.uniform1i(this.u.uSteps!, this.steps)
     gl.uniform1i(this.u.uBlobN!, this.blobN)
     gl.uniform1f(this.u.uDiskGain!, this.diskGain)
+    if (this.u.uCinema) gl.uniform1f(this.u.uCinema, this.cinema) // absent until the shader declares it
     if (this.blobN > 0) {
       gl.uniform4fv(this.u.uBlobA!, this.blobA)
       gl.uniform3fv(this.u.uBlobB!, this.blobB)
@@ -501,7 +629,26 @@ export class BlackHoleRenderer {
     if (this.lastDraw && now - this.lastDraw < this.frameBudget - 4) return
     const dtMs = this.lastDraw ? now - this.lastDraw : 0
     this.lastDraw = now
-    if (dtMs) this.adapt(dtMs)
+    // Is anything still changing? High quality only refines a picture that has rested for REST_MS.
+    const moving =
+      !orbitsClose(this.orbit, this.target) ||
+      this.gravity !== this.gravityTarget ||
+      this.doppler !== this.dopplerTarget ||
+      this.starStart !== -1 ||
+      this.blobN > 0
+    if (moving) this.touch()
+    const wasAccum = this.accumOn
+    this.accumOn =
+      this.quality === 'high' &&
+      !this.opts.reducedMotion &&
+      !this.opts.exact &&
+      this.usePost() &&
+      now - this.lastMoveAt >= REST_MS
+    if (!this.accumOn) this.accumN = 0
+    else if (!wasAccum) this.accumN = 0 // start a fresh average
+    // Refinement frames are heavier by design: don't let them make the governor shrink the render scale.
+    if (this.accumOn) this.frameTimes = []
+    else if (dtMs && !wasAccum) this.adapt(dtMs)
     if (!orbitsClose(this.orbit, this.target)) this.orbit = stepTowards(this.orbit, this.target, dtMs / 1000)
     // Same frame-rate independent easing as the camera for the two strength sliders; snap when close.
     const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
@@ -530,7 +677,7 @@ export class BlackHoleRenderer {
     this.frameTimes = []
     this.fps = 1000 / avg
     const before = this.scale
-    const px = this.canvas.width * this.canvas.height
+    const px = this.rw * this.rh // pixels the scene was actually traced at
     if (avg > this.frameBudget * 1.45) {
       this.scale = Math.max(MIN_SCALE, this.scale * 0.82)
       this.sustained = px * 0.82
@@ -540,7 +687,7 @@ export class BlackHoleRenderer {
     }
     if (this.scale !== before) this.resize()
     showHud(
-      `${this.canvas.width}x${this.canvas.height} px  scale ${this.scale.toFixed(2)}/${this.maxScale.toFixed(2)}
+      `${this.rw}x${this.rh} px (canvas ${this.canvas.width}x${this.canvas.height})  q ${this.quality}  scale ${this.scale.toFixed(2)}/${this.maxScale.toFixed(2)}
 ` +
         `css ${Math.round(this.cssW)}x${Math.round(this.cssH)}  dpr ${devicePixelRatio}  steps ${this.steps}
 ` +

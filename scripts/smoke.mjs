@@ -239,6 +239,38 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   )
 }
 
+// ---- sandbox: picture quality + look controls (labels EN/JA, persist across reload, toggling is error-free)
+for (const lang of ['en', 'ja']) {
+  const p = await newPage({ lang })
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  const before = errors.length
+  const labels = lang === 'en' ? ['Picture quality', 'High', 'Cinematic'] : ['画質', '高画質', 'シネマ風']
+  const body = await p.evaluate(() => document.querySelector('.prefs')?.textContent ?? '')
+  check(
+    `prefs ${lang}: controls and labels present`,
+    labels.every((l) => body.includes(l)),
+    body.slice(0, 80),
+  )
+  const q = p.locator('input[name="bhx-quality"][value="high"]')
+  const l = p.locator('input[name="bhx-look"][value="cinematic"]')
+  check(
+    `prefs ${lang}: defaults are Auto and Real`,
+    (await p.locator('input[name="bhx-quality"][value="auto"]').isChecked()) &&
+      (await p.locator('input[name="bhx-look"][value="real"]').isChecked()),
+  )
+  await q.check({ force: true })
+  await l.check({ force: true })
+  await p.waitForTimeout(800)
+  const stored = await p.evaluate(() => [localStorage.getItem('bhx-quality'), localStorage.getItem('bhx-look')])
+  check(`prefs ${lang}: saved to bhx- keys`, stored[0] === 'high' && stored[1] === 'cinematic', String(stored))
+  await p.reload({ waitUntil: 'networkidle' })
+  check(`prefs ${lang}: remembered after reload`, (await q.isChecked()) && (await l.isChecked()))
+  await p.locator('input[name="bhx-quality"][value="auto"]').check({ force: true })
+  await p.locator('input[name="bhx-look"][value="real"]').check({ force: true })
+  await p.waitForTimeout(500)
+  check(`prefs ${lang}: toggling raised no errors`, errors.length === before, errors.slice(before).join(' ; '))
+}
+
 // ---- lab: Einstein ring
 {
   const p = await newPage({ device: devices['Pixel 7'] })

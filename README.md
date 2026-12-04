@@ -38,6 +38,7 @@ Open **Sandbox** in the top bar to get the black hole to yourself:
   past about two thirds, light can orbit and the photon ring appears.
 - **Feed it a star** shows a Sun-like star stretched and torn apart by tides, with the disk flaring afterwards.
 - **Save a picture** downloads a PNG at phone-wallpaper, wide or square size, made on demand at full quality.
+- **Picture quality** (Auto / High) and **Look** (Real / Cinematic), both remembered. High is sharper and redraws detail when the view is still, at the cost of battery. Cinematic is the film-style even glow, not the real Doppler brightness asymmetry.
 - An optional **soft hum** (off by default, remembered; space itself is silent, so it is made up) rises as you move the camera.
 
 Available in **English and 日本語**, in **light and dark** mode, and built for **phone, tablet and

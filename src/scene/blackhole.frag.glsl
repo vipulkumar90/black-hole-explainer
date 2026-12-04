@@ -17,6 +17,7 @@ uniform float uDoppler;    // 0 = ignore the gas's motion (even brightness all r
 uniform int uSteps;        // max integration steps (quality tier)
 uniform float uGrain;      // film grain amount
 uniform float uPixelAngle; // angular size of one render pixel (rad)
+uniform float uCinema;     // 0 = real look (Doppler beaming, amber disk), 1 = film look (even brightness, white-hot thin disk)
 
 // "Feed it a star" (sandbox): a star and the stream torn off it, as glowing Gaussian blobs the light rays pass through.
 // Off (uBlobN = 0, uDiskGain = 1) the picture is exactly the one without this feature.
@@ -49,6 +50,12 @@ float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float vnoise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);   // quintic: no visible cell edges
+  return mix(mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), u.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), u.x), u.y),
+             mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), u.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), u.x), u.y), u.z);
 }
 float fbm(vec2 p) {
   float s = 0.0, a = 0.5;
@@ -94,21 +101,38 @@ vec3 heat(float t) {
   return c;
 }
 
+// Flow-aligned streaks. Noise lives on (cos θ, sin θ, r): periodic in the angle, so there is no seam on the -x axis,
+// and stretched along the orbit (low angular frequency, high radial frequency) so it reads as gas shear, not cells.
+// Each octave fades to the mean once its radial wavelength is smaller than the pixel footprint fp (no shimmer).
+float streakField(float r, float theta, float fp) {
+  vec2 cs = vec2(cos(theta), sin(theta));
+  float s = 0.0, wsum = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float A = 4.5 * pow(2.2, fi);          // angular frequency
+    float K = 5.0 * pow(2.6, fi);          // radial frequency
+    float rot = 2.4 * fi;
+    vec2 q = A * vec2(cs.x * cos(rot) - cs.y * sin(rot), cs.x * sin(rot) + cs.y * cos(rot));
+    float w = 0.55 / (1.0 + 1.6 * fi * fi);
+    float vis = 1.0 - smoothstep(0.35, 1.2, fp * K);
+    s += w * mix(0.5, vnoise3(vec3(q, r * K + 13.7 * fi)), vis);
+    wsum += w;
+  }
+  return 0.5 + (s / wsum - 0.5) * 1.7;
+}
+
 // Emission + opacity where a ray crosses the disk plane at point p, travelling along rayDir.
-vec4 diskSample(vec3 p, vec3 rayDir) {
+// fp = footprint of one pixel on the disk (r_s), used to fade fine detail.
+vec4 diskSample(vec3 p, vec3 rayDir, float fp) {
   float r = length(p.xz);
   if (r < DISK_IN || r > DISK_OUT) return vec4(0.0);
 
-  // Keplerian flow: inner gas laps the outer gas → spiral streaks
+  // Keplerian flow: inner gas laps the outer gas, so the streaks shear into spirals
   float phi = atan(p.z, p.x);
   float omega = 0.9 * pow(r, -1.5);
   float swirl = phi + uTime * omega * 6.0;
-  // atan() jumps from +π to −π on the −x axis, which would leave a hard seam in the noise. Just past −π,
-  // fade to the sample from one full turn later (phi + 2π): that matches the value at +π, so the texture closes.
-  float seam = 1.0 - smoothstep(-PI, -PI + 0.8, phi);
-  float streaks = fbm(vec2(r * 1.6, swirl * 3.0 + r * 0.6));
-  if (seam > 0.0) streaks = mix(streaks, fbm(vec2(r * 1.6, (swirl + 2.0 * PI) * 3.0 + r * 0.6)), seam); // only near the seam
-  streaks = 0.55 + 0.9 * streaks * streaks;
+  float sf = clamp(streakField(r, swirl + r * 0.2, fp), 0.0, 1.0);
+  float streaks = mix(0.55 + 0.9 * sf * sf, 0.3 + 1.5 * sf * sf, uCinema);
 
   // temperature falls with radius (thin-disk T ∝ r^-3/4)
   float temp = pow(DISK_IN / r, 0.75);
@@ -120,6 +144,7 @@ vec4 diskSample(vec3 p, vec3 rayDir) {
   float cosT = dot(vel, -rayDir);                   // -rayDir points toward the observer
   float gamma = 1.0 / sqrt(1.0 - beta * beta);
   float delta = mix(1.0, 1.0 / (gamma * (1.0 - beta * cosT)), uDoppler);
+  delta = mix(delta, 1.0 + 0.25 * (delta - 1.0), uCinema);   // film look: beaming mostly evened out
   float grav = sqrt(max(1.0 - uGravity / r, 0.0));  // gravitational redshift (off when gravity is off)
   float shift = delta * grav;
 
@@ -127,6 +152,14 @@ vec4 diskSample(vec3 p, vec3 rayDir) {
   float intensity = pow(shift, 3.0) * temp * streaks * edge;
   vec3 col = heat(temp * shift * 1.05) * intensity * 2.4;
   float alpha = clamp(edge * (0.55 + 0.45 * temp) * streaks, 0.0, 0.95);
+  if (uCinema > 0.0) {
+    // white-hot over most of the disk, warm orange only at the outer rim; brightness falls off faster outward
+    float tf = pow(DISK_IN / r, 1.15);
+    vec3 hot = mix(vec3(1.0, 0.93, 0.8), vec3(1.0, 0.5, 0.16), smoothstep(5.0, 12.0, r));
+    vec3 cine = hot * pow(shift, 2.0) * tf * streaks * edge * 2.0;
+    col = mix(col, cine, uCinema);
+    alpha = mix(alpha, clamp(edge * (0.4 + 0.5 * tf) * streaks, 0.0, 0.92), uCinema);
+  }
   return vec4(col, alpha);
 }
 
@@ -160,24 +193,47 @@ vec3 blobLight(vec3 a, vec3 b) {
   return sum;
 }
 
-void main() {
-  // camera
-  // camera on a sphere around the hole, always looking at the centre
-  vec3 camPos = uDist * vec3(cos(uElev) * sin(uAzim), sin(uElev), cos(uElev) * cos(uAzim));
-  vec3 fwd = normalize(-camPos);
+// Critical impact parameter: where the shadow edge (photon ring) sits. With bending scaled by g, the photon sphere is
+// at r = 1.5g and b_c = (3√3/2)·g. Below g = 2/3 the photon sphere is inside the horizon, so there is no ring:
+// the shadow edge is then just the horizon, at b = 1/√(1−g).
+float shadowB() {
+  return uGravity >= 0.6667 ? 2.598 * uGravity : inversesqrt(max(1.0 - uGravity, 1e-3));
+}
+
+vec3 camPos() {
+  return uDist * vec3(cos(uElev) * sin(uAzim), sin(uElev), cos(uElev) * cos(uAzim));
+}
+
+// Camera ray for a render-pixel position (the camera sits on a sphere around the hole, always looking at the centre).
+vec3 rayDirAt(vec2 frag, out vec2 uv) {
+  vec3 fwd = normalize(-camPos());
   // world "up" degenerates exactly over a pole; the app limits elevation to ~85°, this is just a safety net
   vec3 worldUp = abs(fwd.y) > 0.9999 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
   vec3 right = normalize(cross(fwd, worldUp));
   vec3 up = cross(right, fwd);
-  vec2 uv = (gl_FragCoord.xy - uCenter) / (0.5 * uResolution.y);
-  vec3 dir = normalize(fwd + (uv.x * right + uv.y * up) * uTanHalf);
+  uv = (frag - uCenter) / (0.5 * uResolution.y);
+  return normalize(fwd + (uv.x * right + uv.y * up) * uTanHalf);
+}
 
-  vec3 pos = camPos;
+// Impact parameter b = |p × v| of the camera ray: conserved along the whole path, smooth across the screen.
+float impactAt(vec2 frag) {
+  vec2 uv;
+  vec3 d = rayDirAt(frag, uv);
+  return length(cross(camPos(), d));
+}
+
+// One ray through render-pixel position `frag`; returns linear light. pxB = change of b across one pixel (for edge AA).
+vec3 trace(vec2 frag, float pxB) {
+  vec2 uv;
+  vec3 dir = rayDirAt(frag, uv);
+  vec3 pos = camPos();
   vec3 vel = dir;
   float h2 = dot(cross(pos, vel), cross(pos, vel));
 
   vec3 col = vec3(0.0);
   float trans = 1.0;     // remaining transparency along the ray
+  float path = 0.0;      // distance travelled, for the pixel footprint
+  float crossings = 0.0; // disk crossings so far: lensed images are squeezed, so later ones need coarser detail
   bool captured = false;
 
   for (int i = 0; i < 400; i++) {
@@ -189,11 +245,15 @@ void main() {
     vec3 acc = -1.5 * uGravity * h2 * pos / pow(r, 5.0);   // uGravity scales how much light bends
     vel += acc * dt;
     pos += vel * dt;
+    path += dt;
 
     // disk crossing (y changes sign) → can happen several times: over, under, and around
     if (prev.y * pos.y < 0.0) {
       vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
-      vec4 d = diskSample(hit, normalize(vel));
+      vec3 vn = normalize(vel);
+      float fp = uPixelAngle * path / max(abs(vn.y), 0.1) * (1.0 + 5.0 * crossings);
+      crossings += 1.0;
+      vec4 d = diskSample(hit, vn, fp);
       col += trans * d.rgb * uDiskGain * d.a;
       trans *= 1.0 - d.a;
       if (trans < 0.02) break;
@@ -203,21 +263,42 @@ void main() {
     if (r > ESCAPE_R && dot(pos, vel) > 0.0) break;
   }
 
-  if (!captured) {
-    col += trans * sky(normalize(vel));
-    // Photon ring: rays whose impact parameter b is just above the critical b_c = 3√3/2 skimmed the
-    // photon sphere and circled the hole before escaping. b = |p × v| is conserved, so this is exact and smooth.
-    // With bending scaled by g, the photon sphere sits at r = 1.5g and the critical impact parameter is
-    // b_c = (3√3/2)·g. Below g = 2/3 the photon sphere is inside the horizon, so there is no ring at all:
-    // the shadow edge is then just the horizon, at b = 1/√(1−g).
-    float b = sqrt(h2);
-    float bRing = uGravity >= 0.6667 ? 2.598 * uGravity : inversesqrt(max(1.0 - uGravity, 1e-3));
-    float rd = (b - bRing) / 0.06;
-    float ring = exp(-rd * rd) * smoothstep(0.6667, 0.75, uGravity);
-    float side = 0.55 + 0.45 * (1.0 - smoothstep(-0.6, 0.6, uv.x / max(length(uv), 1e-4))); // Doppler: brighter where gas approaches
-    col += trans * vec3(1.0, 0.8, 0.58) * ring * side * 1.35;
-    // A faint glow hugging the shadow edge (light scattered in the eye and the lens, which a real photo shows).
-    col += trans * vec3(1.0, 0.62, 0.34) * 0.07 * exp(-max(b - bRing, 0.0) * 1.2) * side;
+  // Photon ring: rays whose impact parameter b is just above the critical b_c skimmed the photon sphere and circled
+  // the hole before escaping. b is conserved, so the ring is exact and smooth. Only the outer side of the edge exists
+  // (the analytic coverage cov rises from 0 to 1 across one pixel), so captured and escaped rays agree on the edge.
+  float b = sqrt(h2);
+  float bRing = shadowB();
+  float px = max(pxB, 1e-4);
+  float cov = smoothstep(-0.5, 0.5, (b - bRing) / px);
+  float w0 = mix(0.06, 0.035, uCinema);
+  float wRing = max(w0, 0.7 * px);                    // never thinner than a pixel, same total light
+  float rd = (b - bRing) / wRing;
+  float ring = exp(-rd * rd) * (w0 / wRing) * smoothstep(0.6667, 0.75, uGravity);
+  float side = 0.55 + 0.45 * (1.0 - smoothstep(-0.6, 0.6, uv.x / max(length(uv), 1e-4))); // Doppler: brighter where gas approaches
+  side = mix(side, 0.9, uCinema);
+  vec3 ringTint = mix(vec3(1.0, 0.8, 0.58), vec3(1.0, 0.95, 0.88), uCinema);
+  col += trans * cov * ringTint * ring * side * 1.35;
+  // A faint glow hugging the shadow edge (light scattered in the eye and the lens, which a real photo shows).
+  col += trans * cov * vec3(1.0, 0.62, 0.34) * 0.07 * exp(-max(b - bRing, 0.0) * 1.2) * side;
+  if (!captured) col += trans * cov * sky(normalize(vel));
+  return col;
+}
+
+void main() {
+  // Edge anti-aliasing: near the shadow edge the capture decision flips per pixel, so there (and only there) average
+  // 8 sub-pixel rays; the analytic coverage in trace() smooths the rest. Everywhere else: one ray.
+  float b0 = impactAt(gl_FragCoord.xy);
+  float pxB = fwidth(b0);
+  vec3 col;
+  if (abs(b0 - shadowB()) < 2.5 * pxB + 0.05) {
+    col = vec3(0.0);
+    for (int k = 0; k < 8; k++) {
+      vec2 o = vec2((float(k) + 0.5) / 8.0, (float((k * 3) % 8) + 0.5) / 8.0) - 0.5;
+      col += trace(gl_FragCoord.xy + o, pxB);
+    }
+    col *= 0.125;
+  } else {
+    col = trace(gl_FragCoord.xy, pxB);
   }
 
   col = aces(col * 1.1);

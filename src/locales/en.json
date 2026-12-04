@@ -315,6 +315,24 @@
     "hum": {
       "label": "Soft hum",
       "note": "Space is silent: this hum is made up. It gets higher and louder as you move the camera, and starts at your first touch."
+    },
+    "quality": {
+      "label": "Picture quality",
+      "auto": "Auto",
+      "high": "High",
+      "note": {
+        "auto": "Auto keeps the picture smooth by lowering detail while you move.",
+        "high": "High is sharper and redraws extra detail when the view is still. It uses more battery."
+      }
+    },
+    "look": {
+      "label": "Look",
+      "real": "Real",
+      "cinematic": "Cinematic",
+      "note": {
+        "real": "Real shows the physics: the side of the disk turning toward you is brighter (Doppler beaming).",
+        "cinematic": "Cinematic is the film-style even glow. It is not what a real black hole would look like: the Doppler brightness difference is toned down."
+      }
     }
   },
   "footer": {

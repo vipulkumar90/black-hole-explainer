@@ -12,12 +12,14 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { PhotoMode } from '../components/PhotoMode'
 import { SceneBackdrop, type SceneHandle } from '../components/SceneBackdrop'
+import { RenderPrefs } from '../components/RenderPrefs'
 import { SoftSoundToggle } from '../components/SoftSoundToggle'
 import { readHum, useSoftSound } from '../hooks/useSoftSound'
 import { REAL_BLACK_HOLES } from '../content/facts'
 import { M_SUN } from '../physics/constants'
 import { tidalRadiusInHorizons } from '../physics/tidal'
 import type { StarPhase } from '../scene/starFeed'
+import { useRenderPrefs } from '../hooks/useRenderPrefs'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
 import { gravityStage } from '../scene/gravityStage'
@@ -71,6 +73,7 @@ export function SandboxPage() {
     return Math.min(1, Math.max(0, g))
   })
 
+  const { quality, look, setQuality, setLook } = useRenderPrefs()
   const { orbit, reset, interacted } = useOrbitControls(stage, initial)
   const [hum, setHum] = useState(readHum)
   useSoftSound(orbit, hum)
@@ -117,6 +120,8 @@ export function SandboxPage() {
             variant="sandbox"
             orbit={orbit}
             gravity={gravity}
+            quality={quality}
+            cinema={look === 'cinematic' ? 1 : 0}
             handleRef={scene}
             onStarPhase={onStarPhase}
             onWebgl={setHasGl}
@@ -204,6 +209,7 @@ export function SandboxPage() {
           <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
             {t('sandbox.reset')}
           </button>
+          <RenderPrefs quality={quality} look={look} onQuality={setQuality} onLook={setLook} />
           {hasGl && <PhotoMode scene={scene} />}
           <SoftSoundToggle on={hum} onChange={setHum} />
           {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}

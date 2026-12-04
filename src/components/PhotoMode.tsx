@@ -1,7 +1,7 @@
 /**
  * Photo mode for the sandbox: pick a size, press Save, get a PNG of the current view (camera, gravity and Doppler as you
  * left them). The picture is made on demand by a short-lived renderer (see BlackHoleRenderer.snapshot), so nothing
- * extra stays alive afterwards. A line of text says what happened (aria-live).
+ * extra stays alive afterwards. Saved pictures always take the renderer's high-quality path (done inside snapshot). A line of text says what happened (aria-live).
  */
 
 import { useId, useState, type RefObject } from 'react'
