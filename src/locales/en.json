@@ -516,6 +516,10 @@
       "scale": {
         "title": "Scale ladder",
         "text": "Slide from a planet-mass black hole to a giant one and see how big its horizon really is."
+      },
+      "spin": {
+        "title": "Spin and the shadow",
+        "text": "Make a black hole spin and watch its shadow shift and flatten on one side."
       }
     },
     "rays": {
@@ -636,6 +640,18 @@
           "short": "Neptune"
         }
       }
+    },
+    "spin": {
+      "legend": "White circle: the horizon. Dashed circle: the shadow with no spin.",
+      "spin": "Spin (0 = none, 1 = the most possible)",
+      "horizon": "Horizon radius",
+      "width": "Shadow width",
+      "isco": "Inner edge of the disk (closest stable orbit)",
+      "rs": "{{n}} r_s",
+      "none": "No spin: a perfectly round shadow, the one the rest of this site draws.",
+      "slight": "A little spin: the shadow is almost round, shifted by about {{n}} gravitational radii.",
+      "shifted": "Spinning: the shadow is squashed on one side and shifted by about {{n}} gravitational radii. Light that circles the same way the hole spins can get closer, so that edge is flatter.",
+      "note": "This is the exact outline of a spinning (Kerr) black hole's shadow, seen edge-on in the disk's plane, from Bardeen's 1973 formulas. The live black hole elsewhere on this site does not spin: drawing a spinning one properly needs a much heavier calculation for every pixel, which would not run smoothly on phones. 0.998 is about the fastest spin real accretion can reach (Thorne, 1974). r_s is the horizon radius of the same black hole without spin; a ‘gravitational radius’ is half of it."
     }
   }
 }

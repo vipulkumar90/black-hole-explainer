@@ -23,6 +23,7 @@ const LabPage = lazy(() => import('./pages/LabPage').then((m) => ({ default: m.L
 const RayLabPage = lazy(() => import('./pages/RayLabPage').then((m) => ({ default: m.RayLabPage })))
 const MergerLabPage = lazy(() => import('./pages/MergerLabPage').then((m) => ({ default: m.MergerLabPage })))
 const ScaleLabPage = lazy(() => import('./pages/ScaleLabPage').then((m) => ({ default: m.ScaleLabPage })))
+const SpinLabPage = lazy(() => import('./pages/SpinLabPage').then((m) => ({ default: m.SpinLabPage })))
 const RingLabPage = lazy(() => import('./pages/RingLabPage').then((m) => ({ default: m.RingLabPage })))
 const SourcesPage = lazy(() => import('./pages/SourcesPage').then((m) => ({ default: m.SourcesPage })))
 
@@ -63,6 +64,7 @@ function Shell() {
             <Route path="/lab/ring" element={<RingLabPage />} />
             <Route path="/lab/merger" element={<MergerLabPage />} />
             <Route path="/lab/scale" element={<ScaleLabPage />} />
+            <Route path="/lab/spin" element={<SpinLabPage />} />
             <Route path="/quiz" element={<QuizPage />} />
             <Route path="/sources" element={<SourcesPage />} />
             <Route path="*" element={<StoryPage active={active} />} />

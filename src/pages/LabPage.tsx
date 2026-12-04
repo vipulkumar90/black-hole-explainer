@@ -14,6 +14,7 @@ const CARDS = [
   { id: 'ring', to: '/lab/ring' },
   { id: 'merger', to: '/lab/merger' },
   { id: 'scale', to: '/lab/scale' },
+  { id: 'spin', to: '/lab/spin' },
 ] as const
 
 export function LabPage() {

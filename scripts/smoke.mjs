@@ -162,7 +162,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 // ---- lab: Einstein ring
 {
   const p = await newPage({ device: devices['Pixel 7'] })
-  await p.goto(BASE + '#/lab/ring', '#/lab/merger', '#/lab/scale', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/ring', '#/lab/merger', '#/lab/scale', '#/lab/spin', { waitUntil: 'networkidle' })
   await p.locator('#ring-x').fill('0')
   await p.locator('#ring-y').fill('0')
   check('ring: lined up says full ring', /full ring/.test(await text(p, '.ringlab__outcome')))
@@ -195,7 +195,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   })
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
-  await p.goto(BASE + '#/lab/merger', '#/lab/scale', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/merger', '#/lab/scale', '#/lab/spin', { waitUntil: 'networkidle' })
   await p.waitForTimeout(500)
   check('merger: no sound before Play', (await p.evaluate(() => window.__starts)) === 0)
   await p.locator('.mergerlab__controls .btn').click()
@@ -214,7 +214,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 // ---- lab: scale ladder
 {
   const p = await newPage({ device: devices['Pixel 7'] })
-  await p.goto(BASE + '#/lab/scale', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/scale', '#/lab/spin', { waitUntil: 'networkidle' })
   await p.locator('.scalelab__preset').nth(1).click() // the Sun's mass
   check(
     "scale: the Sun's horizon reads about 3 km",
@@ -225,6 +225,20 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   check(
     'scale: M87* is thinner than water',
     /thinner than water/.test(await text(p, '.readouts')),
+    await text(p, '.readouts'),
+  )
+}
+
+// ---- lab: spin and the shadow
+{
+  const p = await newPage({ device: devices['Pixel 7'] })
+  await p.goto(BASE + '#/lab/spin', { waitUntil: 'networkidle' })
+  await p.locator('#spin-a').fill('0')
+  check('spin: no spin says round shadow', /perfectly round/.test(await text(p, '.spinlab__sentence')))
+  await p.locator('#spin-a').fill('0.998')
+  check(
+    'spin: fast spin says shifted and the horizon is about 0.53 r_s',
+    /shifted/.test(await text(p, '.spinlab__sentence')) && /0\.53 r_s/.test(await text(p, '.readouts')),
     await text(p, '.readouts'),
   )
 }
@@ -240,6 +254,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
     '#/lab/ring',
     '#/lab/merger',
     '#/lab/scale',
+    '#/lab/spin',
     '#/quiz',
     '#/sources',
   ]) {
