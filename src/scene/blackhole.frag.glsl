@@ -13,6 +13,7 @@ uniform float uDist;       // camera distance
 uniform float uElev;       // camera elevation above disk plane (rad)
 uniform float uAzim;       // camera azimuth around the hole (rad)
 uniform float uGravity;    // 0 = light travels straight, 1 = real Schwarzschild bending
+uniform float uDoppler;    // 0 = ignore the gas's motion (even brightness all round), 1 = real Doppler beaming
 uniform int uSteps;        // max integration steps (quality tier)
 uniform float uGrain;      // film grain amount
 uniform float uPixelAngle; // angular size of one render pixel (rad)
@@ -109,7 +110,7 @@ vec4 diskSample(vec3 p, vec3 rayDir) {
   vec3 vel = normalize(vec3(p.z, 0.0, -p.x));
   float cosT = dot(vel, -rayDir);                   // -rayDir points toward the observer
   float gamma = 1.0 / sqrt(1.0 - beta * beta);
-  float delta = 1.0 / (gamma * (1.0 - beta * cosT));
+  float delta = mix(1.0, 1.0 / (gamma * (1.0 - beta * cosT)), uDoppler);
   float grav = sqrt(max(1.0 - uGravity / r, 0.0));  // gravitational redshift (off when gravity is off)
   float shift = delta * grav;
 

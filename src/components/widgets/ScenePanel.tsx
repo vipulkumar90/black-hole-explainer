@@ -16,22 +16,22 @@ import type { Orbit } from '../../scene/camera'
 import { PLATE_BREAKPOINT } from '../../scene/view'
 import './widgets.css'
 
-type Props = { chapter: ChapterId; orbit?: Orbit; gravity?: number }
+type Props = { chapter: ChapterId; orbit?: Orbit; gravity?: number; doppler?: number }
 
-export function ScenePanel({ chapter, orbit, gravity }: Props) {
+export function ScenePanel({ chapter, orbit, gravity, doppler }: Props) {
   const plate = useMediaQuery(`(min-width: ${PLATE_BREAKPOINT}px)`)
   const { setOverride } = useStoryScene()
 
   useEffect(() => {
     if (!plate) return
-    setOverride(chapter, { orbit, gravity })
+    setOverride(chapter, { orbit, gravity, doppler })
     return () => setOverride(chapter, null)
-  }, [plate, chapter, orbit, gravity, setOverride])
+  }, [plate, chapter, orbit, gravity, doppler, setOverride])
 
   if (plate) return null
   return (
     <div className="scene-window">
-      <SceneBackdrop variant="sandbox" orbit={orbit} gravity={gravity} />
+      <SceneBackdrop variant="sandbox" orbit={orbit} gravity={gravity} doppler={doppler} />
     </div>
   )
 }

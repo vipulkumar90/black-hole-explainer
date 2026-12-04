@@ -6,6 +6,7 @@
 
 import type { ComponentType } from 'react'
 import type { ChapterId } from '../content/chapters'
+import { Disk } from './Disk'
 import { Escape } from './Escape'
 import { Formation } from './Formation'
 import { Horizon } from './Horizon'
@@ -16,4 +17,5 @@ export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   formation: Formation,
   horizon: Horizon,
   lensing: Lensing,
+  disk: Disk,
 }

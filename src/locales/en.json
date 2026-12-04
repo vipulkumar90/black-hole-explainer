@@ -130,7 +130,18 @@
     },
     "disk": {
       "title": "The accretion disk",
-      "teaser": "Gas spiralling in heats up to millions of degrees. Why is one side brighter than the other?"
+      "teaser": "Gas spiralling in heats up to millions of degrees. Why is one side brighter than the other?",
+      "body": "Gas doesn't fall straight into a black hole. It spirals in, flattens into a disk and heats up from friction until it glows. The inner edge is the fastest and hottest, orbiting at up to half the speed of light. On one side that gas rushes toward us, and on the other it races away, so the two sides don't look alike. Tilt the view to see how gravity lets you look at the disk's far side from above and below.",
+      "widget": {
+        "angle": "Viewing angle",
+        "dopplerLegend": "Doppler brightening",
+        "dopplerOn": "Doppler on",
+        "dopplerOff": "Doppler off",
+        "note": {
+          "on": "Gas on the left is moving toward us, so its light is squeezed: brighter and bluer. Gas on the right is moving away: dimmer and redder.",
+          "off": "Doppler off: the glow would be even from left to right. The lopsided brightness comes from the gas's motion."
+        }
+      }
     },
     "time": {
       "title": "Time slows down",

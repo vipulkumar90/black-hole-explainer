@@ -28,9 +28,9 @@ export function scrollToChapter(id: ChapterId) {
  * The renderer eases toward the new state (or jumps, under reduced motion). Distance is never changed, so the
  * framing, and the hero's diagram callouts, stay valid. Entries not listed fall back to the hero view.
  */
-export type SceneState = { orbit: Orbit; gravity: number }
+export type SceneState = { orbit: Orbit; gravity: number; doppler: number }
 
-const HERO: SceneState = { orbit: { ...DEFAULT_ORBIT }, gravity: 1 }
+const HERO: SceneState = { orbit: { ...DEFAULT_ORBIT }, gravity: 1, doppler: 1 }
 
 export const SCENE_STATES: Partial<Record<ChapterId, SceneState>> = {}
 

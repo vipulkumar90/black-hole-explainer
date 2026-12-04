@@ -38,6 +38,8 @@ type Props = {
   orbit?: Orbit
   /** Sandbox only: 0 = light travels straight, 1 = real bending. */
   gravity?: number
+  /** Sandbox/story widgets: 0 = no Doppler beaming, 1 = real. */
+  doppler?: number
   /** Hold the render loop (e.g. while the page text fully covers the scene on a phone). */
   paused?: boolean
 }
@@ -47,6 +49,7 @@ export function SceneBackdrop({
   showCallouts = false,
   orbit = DEFAULT_ORBIT,
   gravity = 1,
+  doppler = 1,
   paused = false,
 }: Props) {
   const { t } = useTranslation()
@@ -56,6 +59,7 @@ export function SceneBackdrop({
   // latest props, read once when the renderer is (re)created
   const orbitRef = useRef(orbit)
   const gravityRef = useRef(gravity)
+  const dopplerRef = useRef(doppler)
   const pausedRef = useRef(paused)
   const syncRef = useRef<() => void>(() => {})
   const [view, setView] = useState<View | null>(null)
@@ -71,6 +75,10 @@ export function SceneBackdrop({
     gravityRef.current = gravity
     rendererRef.current?.setGravity(gravity)
   }, [gravity])
+  useEffect(() => {
+    dopplerRef.current = doppler
+    rendererRef.current?.setDoppler(doppler)
+  }, [doppler])
 
   useEffect(() => {
     pausedRef.current = paused
@@ -92,6 +100,7 @@ export function SceneBackdrop({
     }
     renderer.setOrbit(orbitRef.current, true)
     renderer.setGravity(gravityRef.current, true)
+    renderer.setDoppler(dopplerRef.current, true)
     rendererRef.current = renderer
 
     const ro = new ResizeObserver(([entry]) => {

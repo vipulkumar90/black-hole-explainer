@@ -37,7 +37,11 @@ export function StoryPage({ active }: { active: ChapterId | null }) {
   const story = useMemo(() => ({ active, setOverride }), [active, setOverride])
   const base = sceneFor(active)
   const over = active ? overrides[active] : undefined
-  const scene = { orbit: over?.orbit ?? base.orbit, gravity: over?.gravity ?? base.gravity }
+  const scene = {
+    orbit: over?.orbit ?? base.orbit,
+    gravity: over?.gravity ?? base.gravity,
+    doppler: over?.doppler ?? base.doppler,
+  }
 
   return (
     <>
@@ -46,6 +50,7 @@ export function StoryPage({ active }: { active: ChapterId | null }) {
         showCallouts={active === null}
         orbit={scene.orbit}
         gravity={scene.gravity}
+        doppler={scene.doppler}
         paused={!plate && active !== null}
       />
       <div className="story-page-bg" aria-hidden="true" />

@@ -27,6 +27,7 @@ const UNIFORMS = [
   'uElev',
   'uAzim',
   'uGravity',
+  'uDoppler',
   'uSteps',
   'uGrain',
   'uPixelAngle',
@@ -63,6 +64,8 @@ export class BlackHoleRenderer {
   private target: Orbit = { ...DEFAULT_ORBIT }
   private gravity = 1 // what is drawn: eases toward gravityTarget while the loop runs
   private gravityTarget = 1
+  private doppler = 1 // Doppler beaming strength, eased like gravity
+  private dopplerTarget = 1
 
   // quality governor
   private scale: number
@@ -183,6 +186,13 @@ export class BlackHoleRenderer {
     this.requestDraw()
   }
 
+  /** 0 = no Doppler beaming (the disk looks even all round), 1 = real. Glides unless `immediate`. */
+  setDoppler(d: number, immediate = false) {
+    this.dopplerTarget = Math.min(1, Math.max(0, d))
+    if (immediate) this.doppler = this.dopplerTarget
+    this.requestDraw()
+  }
+
   play() {
     if (this.opts.reducedMotion || this.running) return
     this.running = true
@@ -218,6 +228,7 @@ export class BlackHoleRenderer {
     this.pendingDraw = requestAnimationFrame(() => {
       this.orbit = { ...this.target } // no easing between still frames
       this.gravity = this.gravityTarget
+      this.doppler = this.dopplerTarget
       this.draw(this.opts.reducedMotion ? 14 : (performance.now() - this.start) / 1000)
     })
   }
@@ -246,6 +257,7 @@ export class BlackHoleRenderer {
     gl.uniform1f(this.u.uElev!, this.orbit.el)
     gl.uniform1f(this.u.uAzim!, this.orbit.az)
     gl.uniform1f(this.u.uGravity!, this.gravity)
+    gl.uniform1f(this.u.uDoppler!, this.doppler)
     gl.uniform1i(this.u.uSteps!, this.steps)
     gl.uniform1f(this.u.uPixelAngle!, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
     gl.uniform1f(this.u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
@@ -260,12 +272,10 @@ export class BlackHoleRenderer {
     this.lastDraw = now
     if (dtMs) this.adapt(dtMs)
     if (!orbitsClose(this.orbit, this.target)) this.orbit = stepTowards(this.orbit, this.target, dtMs / 1000)
-    if (this.gravity !== this.gravityTarget) {
-      // same frame-rate independent easing as the camera; snap when close so it settles exactly
-      const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
-      this.gravity += (this.gravityTarget - this.gravity) * f
-      if (Math.abs(this.gravityTarget - this.gravity) < 1e-3) this.gravity = this.gravityTarget
-    }
+    // Same frame-rate independent easing as the camera for the two strength sliders; snap when close.
+    const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
+    this.gravity = easeScalar(this.gravity, this.gravityTarget, f)
+    this.doppler = easeScalar(this.doppler, this.dopplerTarget, f)
     this.draw((now - this.start) / 1000)
   }
 
@@ -286,4 +296,11 @@ export class BlackHoleRenderer {
     else if (avg < this.frameBudget * 1.11) this.scale = Math.min(this.maxScale, this.scale * 1.08)
     if (this.scale !== before) this.resize()
   }
+}
+
+/** Move `cur` a fraction `f` of the way to `target`, landing exactly once it is close. */
+function easeScalar(cur: number, target: number, f: number): number {
+  if (cur === target) return cur
+  const next = cur + (target - cur) * f
+  return Math.abs(target - next) < 1e-3 ? target : next
 }
