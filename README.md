@@ -5,7 +5,11 @@ play in a sandbox where a real-time gravitational-lensing shader bends light aro
 
 **Live:** https://vipulkumar90.github.io/black-hole-explainer/
 
-> 🚧 Work in progress. The render, the sandbox and all ten story chapters are done; the glossary, a quiz and a sources page too. Polish and a device pass are next.
+![Dragging the light-bending slider in the sandbox: the disk flattens as gravity's grip on light is turned down, then wraps back over the shadow](docs/demo.gif)
+
+| Story (desktop) | Story (phone) |
+| --- | --- |
+| ![The falling-in chapter on desktop: the live black hole beside the text and a tidal-stretch widget](docs/story-desktop.jpg) | ![The time-dilation chapter on a phone](docs/story-phone.jpg) |
 
 The black hole on the home page is ray-traced live on your GPU (WebGL2). The shader bends every ray of light around a
 non-rotating black hole, so you see the far side of the glowing disk wrapped over the top and under the bottom.
@@ -18,7 +22,7 @@ The gas moving toward you looks brighter (Doppler beaming), and a thin photon ri
 - Time dilation: how much slower your clock ticks near the edge
 - Spaghettification, real black holes (Sgr A*, M87*, GW150914), Hawking radiation, and common myths
 - Tap-for-definition glossary terms, a 9-question **quiz**, and a **sources and credits** page (what is measured, what is simplified)
-- A free **sandbox** to fly around the black hole 
+- A free **sandbox** to fly around the black hole and turn gravity's grip on light up and down
 
 ## The sandbox
 Open **Sandbox** in the top bar to get the black hole to yourself:
@@ -32,14 +36,16 @@ Available in **English and 日本語**, in **light and dark** mode, and built fo
 desktop** with touch controls (drag to orbit, pinch to zoom).
 
 ## Tech
-React · TypeScript · Vite · WebGL2 + GLSL (no 3D library) · react-i18next · Vitest · GitHub Pages
+React · TypeScript · Vite · WebGL2 + GLSL (no 3D library) · react-i18next · react-router · self-hosted fonts (Fontsource) · Vitest · GitHub Pages
 
 ## How the code is organised
 ```
 src/
 ├── main.tsx, App.tsx      entry point and app shell (router, top bar, footer)
-├── pages/                 StoryPage (scrolling explainer), SandboxPage (free play)
-├── components/            UI pieces: TopBar, ChapterRail, ChapterSheet, toggles, SceneBackdrop
+├── pages/                 StoryPage (scrolling explainer), SandboxPage, QuizPage, SourcesPage
+├── chapters/              one component per chapter: text plus an interactive widget
+├── components/            UI pieces: TopBar, ChapterRail, ChapterSheet, Glossary, toggles, SceneBackdrop
+│   └── widgets/           shared chapter widgets: Slider, Picker, Meter, Clocks, ScenePanel, number formatting
 ├── scene/                 the black hole renderer
 │   ├── blackhole.frag.glsl   GPU shader: traces each pixel's light ray around the black hole
 │   ├── BlackHoleRenderer.ts  WebGL2 setup, animation loop, adaptive quality, pause/resume, context loss
@@ -47,7 +53,7 @@ src/
 │   ├── useOrbitControls.ts   drag / pinch / wheel / keyboard controls for the sandbox
 │   └── view.ts               camera framing shared by the shader and the HTML callouts
 ├── physics/               pure, unit-tested formulas (event horizon, time dilation, tides, Hawking…)
-├── content/chapters.ts    chapter order, used by the rail, the menu and the story
+├── content/               chapter order and scene states, the quiz, cited facts and sources
 ├── locales/               all text, in English (en.json) and Japanese (ja.json)
 ├── i18n/, theme/, hooks/  language setup, light/dark theme, active-chapter tracking
 └── styles/                design tokens (colours, type scale, spacing) and global CSS
@@ -58,6 +64,7 @@ Every source file starts with a short comment explaining what it does and how it
 ```bash
 npm install
 npm run dev      # http://localhost:5173/black-hole-explainer/
+npm test         # unit tests (physics, formatting, quiz, translations)
 npm run build    # production build into dist/
 ```
 
