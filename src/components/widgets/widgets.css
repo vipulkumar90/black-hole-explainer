@@ -133,3 +133,16 @@
   border-top-color: var(--accent);
   color: var(--text);
 }
+
+/* ---------- Scene window: a small live black hole inside a widget (phones, where the pinned one is covered) ---------- */
+.scene-window {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #000;
+}
+.widget__link {
+  justify-self: start;
+  color: var(--text);
+  text-underline-offset: 0.25em;
+}

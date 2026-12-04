@@ -38,9 +38,17 @@ type Props = {
   orbit?: Orbit
   /** Sandbox only: 0 = light travels straight, 1 = real bending. */
   gravity?: number
+  /** Hold the render loop (e.g. while the page text fully covers the scene on a phone). */
+  paused?: boolean
 }
 
-export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit = DEFAULT_ORBIT, gravity = 1 }: Props) {
+export function SceneBackdrop({
+  variant = 'story',
+  showCallouts = false,
+  orbit = DEFAULT_ORBIT,
+  gravity = 1,
+  paused = false,
+}: Props) {
   const { t } = useTranslation()
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -48,6 +56,8 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit =
   // latest props, read once when the renderer is (re)created
   const orbitRef = useRef(orbit)
   const gravityRef = useRef(gravity)
+  const pausedRef = useRef(paused)
+  const syncRef = useRef<() => void>(() => {})
   const [view, setView] = useState<View | null>(null)
   const [webgl, setWebgl] = useState(true)
 
@@ -63,6 +73,11 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit =
   }, [gravity])
 
   useEffect(() => {
+    pausedRef.current = paused
+    syncRef.current()
+  }, [paused])
+
+  useEffect(() => {
     const el = wrap.current
     const cv = canvas.current
     if (!el || !cv) return
@@ -76,7 +91,7 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit =
       return
     }
     renderer.setOrbit(orbitRef.current, true)
-    renderer.setGravity(gravityRef.current)
+    renderer.setGravity(gravityRef.current, true)
     rendererRef.current = renderer
 
     const ro = new ResizeObserver(([entry]) => {
@@ -89,7 +104,9 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit =
 
     // Pause when off screen or the tab is hidden: a ray-marcher is not free.
     let onScreen = true
-    const sync = () => (onScreen && document.visibilityState === 'visible' ? renderer.play() : renderer.pause())
+    const sync = () =>
+      onScreen && !pausedRef.current && document.visibilityState === 'visible' ? renderer.play() : renderer.pause()
+    syncRef.current = sync
     const io = new IntersectionObserver(([e]) => {
       onScreen = e.isIntersecting
       sync()
@@ -103,6 +120,7 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit =
       io.disconnect()
       document.removeEventListener('visibilitychange', sync)
       rendererRef.current = null
+      syncRef.current = () => {}
       renderer.dispose()
     }
   }, [variant])

@@ -3,11 +3,15 @@
  * The black hole canvas stays pinned behind everything; the text scrolls over it.
  */
 
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChapterRail } from '../components/ChapterRail'
 import { SceneBackdrop } from '../components/SceneBackdrop'
 import { CHAPTER_BODIES } from '../chapters'
 import { CHAPTERS, chapterDomId, scrollToChapter, sceneFor, type ChapterId } from '../content/chapters'
+import { StorySceneContext, type SceneOverride } from '../content/storyScene'
+import { useMediaQuery } from '../hooks/useMediaQuery'
+import { PLATE_BREAKPOINT } from '../scene/view'
 import './StoryPage.css'
 
 /**
@@ -16,11 +20,34 @@ import './StoryPage.css'
  */
 export function StoryPage({ active }: { active: ChapterId | null }) {
   const { t } = useTranslation()
-  const scene = sceneFor(active) // the pinned black hole follows the chapter on screen
+  const plate = useMediaQuery(`(min-width: ${PLATE_BREAKPOINT}px)`)
+
+  // The pinned black hole follows the chapter on screen. A chapter widget can override part of that
+  // (e.g. the light-bending slider), and only the active chapter's override applies.
+  const [overrides, setOverrides] = useState<Partial<Record<ChapterId, SceneOverride>>>({})
+  const setOverride = useCallback((id: ChapterId, o: SceneOverride | null) => {
+    setOverrides((prev) => {
+      if (o) return { ...prev, [id]: o }
+      if (!(id in prev)) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }, [])
+  const story = useMemo(() => ({ active, setOverride }), [active, setOverride])
+  const base = sceneFor(active)
+  const over = active ? overrides[active] : undefined
+  const scene = { orbit: over?.orbit ?? base.orbit, gravity: over?.gravity ?? base.gravity }
 
   return (
     <>
-      <SceneBackdrop showCallouts={active === null} orbit={scene.orbit} gravity={scene.gravity} />
+      {/* On phones the text column fully covers the pinned scene once a chapter is active: stop drawing it. */}
+      <SceneBackdrop
+        showCallouts={active === null}
+        orbit={scene.orbit}
+        gravity={scene.gravity}
+        paused={!plate && active !== null}
+      />
       <div className="story-page-bg" aria-hidden="true" />
       <ChapterRail active={active} />
 
@@ -47,21 +74,23 @@ export function StoryPage({ active }: { active: ChapterId | null }) {
         </div>
       </section>
 
-      {CHAPTERS.map((id, i) => {
-        const Body = CHAPTER_BODIES[id]
-        return (
-          <section key={id} id={chapterDomId(id)} className="story-section chapter" aria-labelledby={`${id}-title`}>
-            <div className="page">
-              <p className="chapter__label tabular">{t('chapter.label', { n: i + 1 })}</p>
-              <h2 id={`${id}-title`} className="chapter__title">
-                {t(`chapters.${id}.title`)}
-              </h2>
-              <p className="chapter__teaser">{t(`chapters.${id}.teaser`)}</p>
-              {Body ? <Body /> : <p className="chapter__soon">{t('chapter.comingSoon')}</p>}
-            </div>
-          </section>
-        )
-      })}
+      <StorySceneContext.Provider value={story}>
+        {CHAPTERS.map((id, i) => {
+          const Body = CHAPTER_BODIES[id]
+          return (
+            <section key={id} id={chapterDomId(id)} className="story-section chapter" aria-labelledby={`${id}-title`}>
+              <div className="page">
+                <p className="chapter__label tabular">{t('chapter.label', { n: i + 1 })}</p>
+                <h2 id={`${id}-title`} className="chapter__title">
+                  {t(`chapters.${id}.title`)}
+                </h2>
+                <p className="chapter__teaser">{t(`chapters.${id}.teaser`)}</p>
+                {Body ? <Body /> : <p className="chapter__soon">{t('chapter.comingSoon')}</p>}
+              </div>
+            </section>
+          )
+        })}
+      </StorySceneContext.Provider>
     </>
   )
 }

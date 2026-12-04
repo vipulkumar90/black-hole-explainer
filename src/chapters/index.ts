@@ -9,9 +9,11 @@ import type { ChapterId } from '../content/chapters'
 import { Escape } from './Escape'
 import { Formation } from './Formation'
 import { Horizon } from './Horizon'
+import { Lensing } from './Lensing'
 
 export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   escape: Escape,
   formation: Formation,
   horizon: Horizon,
+  lensing: Lensing,
 }

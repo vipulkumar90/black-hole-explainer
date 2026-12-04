@@ -115,7 +115,18 @@
     },
     "lensing": {
       "title": "Bending light",
-      "teaser": "Gravity bends the path of light, so you can see the back of a black hole’s disk wrapped over the top."
+      "teaser": "Gravity bends the path of light, so you can see the back of a black hole’s disk wrapped over the top.",
+      "body": "Light always takes the straightest path it can. Near something massive, space itself is curved, so the straightest path bends. Starlight skimming a black hole is pulled around it, and light from the far side of the disk is lifted up and over the top. That is why you can see the back of the disk. The picture is drawn live. Turn gravity down and watch it straighten out.",
+      "widget": {
+        "gravity": "Light bending",
+        "sandbox": "Fly around it in the sandbox",
+        "stage": {
+          "off": "Gravity off: light travels in straight lines. The disk is a flat ring and the dark ball is just the event horizon.",
+          "weak": "Light bends a little. The far side of the disk starts to lift.",
+          "ring": "Strong enough for light to orbit: a thin photon ring appears.",
+          "real": "Real gravity. The far side of the disk wraps over and under the hole."
+        }
+      }
     },
     "disk": {
       "title": "The accretion disk",

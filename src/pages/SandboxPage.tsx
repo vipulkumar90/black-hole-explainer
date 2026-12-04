@@ -12,17 +12,10 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { SceneBackdrop } from '../components/SceneBackdrop'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
+import { gravityStage } from '../scene/gravityStage'
 import { useOrbitControls } from '../scene/useOrbitControls'
 import '../styles/controls.css'
 import './SandboxPage.css'
-
-/** Which explanation goes under the gravity slider. Thresholds match the shader's physics (ring appears at g ≥ 2/3). */
-function gravityNote(g: number): 'off' | 'weak' | 'ring' | 'real' {
-  if (g === 0) return 'off'
-  if (g < 0.67) return 'weak'
-  if (g < 1) return 'ring'
-  return 'real'
-}
 
 /** A finite number from the URL, or null if missing, empty or not a number (so `?g=` doesn't mean 0). */
 function param(params: URLSearchParams, key: string): number | null {
@@ -99,7 +92,7 @@ export function SandboxPage() {
             aria-describedby="gravity-note"
           />
           <p id="gravity-note" className="control__note" aria-live="polite">
-            {t(`sandbox.gravityNote.${gravityNote(gravity)}`)}
+            {t(`sandbox.gravityNote.${gravityStage(gravity)}`)}
           </p>
         </div>
 

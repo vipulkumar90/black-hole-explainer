@@ -61,7 +61,8 @@ export class BlackHoleRenderer {
   private cssH = 1
   private orbit: Orbit = { ...DEFAULT_ORBIT }
   private target: Orbit = { ...DEFAULT_ORBIT }
-  private gravity = 1
+  private gravity = 1 // what is drawn: eases toward gravityTarget while the loop runs
+  private gravityTarget = 1
 
   // quality governor
   private scale: number
@@ -175,9 +176,10 @@ export class BlackHoleRenderer {
     this.requestDraw()
   }
 
-  /** 0 = light travels straight, 1 = real bending. */
-  setGravity(g: number) {
-    this.gravity = Math.min(1, Math.max(0, g))
+  /** 0 = light travels straight, 1 = real bending. Glides to the new value unless `immediate`. */
+  setGravity(g: number, immediate = false) {
+    this.gravityTarget = Math.min(1, Math.max(0, g))
+    if (immediate) this.gravity = this.gravityTarget
     this.requestDraw()
   }
 
@@ -215,6 +217,7 @@ export class BlackHoleRenderer {
     cancelAnimationFrame(this.pendingDraw)
     this.pendingDraw = requestAnimationFrame(() => {
       this.orbit = { ...this.target } // no easing between still frames
+      this.gravity = this.gravityTarget
       this.draw(this.opts.reducedMotion ? 14 : (performance.now() - this.start) / 1000)
     })
   }
@@ -257,6 +260,12 @@ export class BlackHoleRenderer {
     this.lastDraw = now
     if (dtMs) this.adapt(dtMs)
     if (!orbitsClose(this.orbit, this.target)) this.orbit = stepTowards(this.orbit, this.target, dtMs / 1000)
+    if (this.gravity !== this.gravityTarget) {
+      // same frame-rate independent easing as the camera; snap when close so it settles exactly
+      const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
+      this.gravity += (this.gravityTarget - this.gravity) * f
+      if (Math.abs(this.gravityTarget - this.gravity) < 1e-3) this.gravity = this.gravityTarget
+    }
     this.draw((now - this.start) / 1000)
   }
 
