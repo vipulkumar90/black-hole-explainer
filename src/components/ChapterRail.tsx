@@ -1,3 +1,9 @@
+/**
+ * Desktop chapter index (≥ 1024px): a vertical list of chapter numbers on the left edge.
+ * Hover/focus reveals each title; the chapter you're reading is highlighted (aria-current).
+ * Hidden on smaller screens, where ChapterSheet does the same job.
+ */
+
 import { useTranslation } from 'react-i18next'
 import { CHAPTERS, scrollToChapter, type ChapterId } from '../content/chapters'
 

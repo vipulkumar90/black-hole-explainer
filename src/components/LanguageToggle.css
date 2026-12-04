@@ -1,3 +1,4 @@
+/* Segmented pill for the EN | 日本語 switch. The pressed option is filled with the text colour. */
 .lang-toggle {
   display: inline-flex;
   height: var(--tap);

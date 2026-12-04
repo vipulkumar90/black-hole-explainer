@@ -1,3 +1,8 @@
+/**
+ * Light/dark switch drawn as an eclipse: in dark mode a shadow disc slides over the sun → crescent moon.
+ * The actual theme logic lives in src/theme/useTheme.ts.
+ */
+
 import { useId } from 'react'
 import { useTheme } from '../theme/useTheme'
 import './ThemeToggle.css'

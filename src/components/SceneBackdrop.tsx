@@ -1,3 +1,14 @@
+/**
+ * The scene layer: the live black hole canvas, plus diagram callouts on the hero.
+ *
+ * How it works:
+ *  1. On mount, BlackHoleRenderer tries to start WebGL2. If it can't, we show a CSS drawing instead.
+ *  2. A ResizeObserver recomputes the camera framing (computeView) whenever the size changes,
+ *     and passes it to both the shader and the SVG callouts, so labels point at the right spot.
+ *  3. Rendering pauses when the scene is off screen or the browser tab is hidden (saves battery).
+ * Used by StoryPage (fixed, full screen) and SandboxPage (inside the stage).
+ */
+
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BlackHoleRenderer } from '../scene/BlackHoleRenderer'

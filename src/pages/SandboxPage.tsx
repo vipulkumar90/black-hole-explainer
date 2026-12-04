@@ -1,3 +1,8 @@
+/**
+ * Sandbox page: the black hole on its own stage with a control panel.
+ * Phase 2 adds the real controls (mass, camera orbit, disk on/off, lensing strength).
+ */
+
 import { useTranslation } from 'react-i18next'
 import { SceneBackdrop } from '../components/SceneBackdrop'
 import './SandboxPage.css'

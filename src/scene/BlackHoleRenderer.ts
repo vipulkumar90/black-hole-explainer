@@ -1,3 +1,12 @@
+/**
+ * Runs the black hole shader (blackhole.frag.glsl) with plain WebGL2, no 3D library.
+ *
+ * The whole picture is one fragment shader: we draw a single triangle that covers the screen,
+ * and the GPU runs the shader once per pixel to trace that pixel's ray of light around the black hole.
+ * This class owns the GL context, the animation loop, and the "quality governor" that lowers the
+ * render resolution when frames get slow.
+ */
+
 import fragSrc from './blackhole.frag.glsl?raw'
 import type { View } from './view'
 

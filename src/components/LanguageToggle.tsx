@@ -1,3 +1,8 @@
+/**
+ * EN | 日本語 switch. Changing language re-renders every translated string instantly;
+ * the choice is saved to localStorage by i18next (key "bhx-lang", see src/i18n).
+ */
+
 import { useTranslation } from 'react-i18next'
 import { LANGUAGES } from '../i18n'
 import './LanguageToggle.css'

@@ -1,3 +1,9 @@
+/**
+ * Which chapter is the reader currently looking at?
+ * Watches every chapter <section> with an IntersectionObserver that only counts the middle 10% band
+ * of the screen, so exactly one chapter is "active" at a time (null while on the hero).
+ */
+
 import { useEffect, useState } from 'react'
 import { CHAPTERS, chapterDomId, type ChapterId } from '../content/chapters'
 

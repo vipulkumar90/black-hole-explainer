@@ -1,3 +1,8 @@
+/**
+ * Light/dark theme state. The theme is stored as data-theme="light|dark" on <html>; all colours in
+ * tokens.css switch on that attribute. index.html sets it before first paint, so there's no flash.
+ */
+
 import { useCallback, useEffect, useState } from 'react'
 
 export type Theme = 'light' | 'dark'

@@ -1,3 +1,8 @@
+/**
+ * Fixed header on every page: logo (home link), Story/Sandbox navigation, language + theme switches,
+ * the phone/tablet chapter menu button, and (on the story page) the reading progress bar.
+ */
+
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation } from 'react-router'
 import type { ChapterId } from '../content/chapters'

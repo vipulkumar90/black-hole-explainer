@@ -1,3 +1,8 @@
+/**
+ * Translations setup (i18next). All user-facing text lives in src/locales/en.json and ja.json;
+ * components read it with t('key'). Language is detected from the saved choice, then the browser.
+ */
+
 import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'

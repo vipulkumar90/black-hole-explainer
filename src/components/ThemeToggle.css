@@ -1,3 +1,4 @@
+/* Eclipse toggle animation: moves the mask "shadow" over the sun and fades the rays in dark mode. */
 .theme-toggle {
   display: grid;
   place-items: center;

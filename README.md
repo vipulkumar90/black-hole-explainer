@@ -25,6 +25,24 @@ desktop** with touch controls (drag to orbit, pinch to zoom).
 ## Tech
 React · TypeScript · Vite · Three.js / React Three Fiber · GLSL · GSAP · react-i18next · GitHub Pages
 
+## How the code is organised
+```
+src/
+├── main.tsx, App.tsx      entry point and app shell (router, top bar, footer)
+├── pages/                 StoryPage (scrolling explainer), SandboxPage (free play)
+├── components/            UI pieces: TopBar, ChapterRail, ChapterSheet, toggles, SceneBackdrop
+├── scene/                 the black hole renderer
+│   ├── blackhole.frag.glsl   GPU shader: traces each pixel's light ray around the black hole
+│   ├── BlackHoleRenderer.ts  WebGL2 setup, animation loop, adaptive quality, pause/resume
+│   └── view.ts               camera framing shared by the shader and the HTML callouts
+├── physics/               pure, unit-tested formulas (event horizon, time dilation, tides, Hawking…)
+├── content/chapters.ts    chapter order, used by the rail, the menu and the story
+├── locales/               all text, in English (en.json) and Japanese (ja.json)
+├── i18n/, theme/, hooks/  language setup, light/dark theme, active-chapter tracking
+└── styles/                design tokens (colours, type scale, spacing) and global CSS
+```
+Every source file starts with a short comment explaining what it does and how it fits in.
+
 ## Run locally
 ```bash
 npm install

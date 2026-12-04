@@ -1,3 +1,8 @@
+/**
+ * The scrolling explainer: a hero, then one <section> per chapter (order from src/content/chapters.ts).
+ * The black hole canvas stays pinned behind everything; the text scrolls over it.
+ */
+
 import { useTranslation } from 'react-i18next'
 import { ChapterRail } from '../components/ChapterRail'
 import { SceneBackdrop } from '../components/SceneBackdrop'

@@ -1,3 +1,8 @@
+/**
+ * Phone/tablet chapter menu: a button in the top bar that opens a bottom sheet listing all chapters.
+ * Built on the native <dialog> element, which gives focus trapping, Esc-to-close and a backdrop for free.
+ */
+
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'

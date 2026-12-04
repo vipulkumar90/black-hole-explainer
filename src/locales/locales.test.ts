@@ -1,3 +1,8 @@
+/**
+ * Guards the translations: fails if a key exists in one language but not the other,
+ * or if any string is empty. Catches "forgot to translate" mistakes before deploy.
+ */
+
 import { describe, expect, it } from 'vitest'
 import en from './en.json'
 import ja from './ja.json'

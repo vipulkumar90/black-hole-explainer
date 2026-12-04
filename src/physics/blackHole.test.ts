@@ -1,3 +1,8 @@
+/**
+ * Unit tests for the physics module. Each test checks a formula against a known real-world value
+ * (e.g. the Sun's event horizon is about 2.95 km), using relative error so huge and tiny numbers both work.
+ */
+
 import { describe, expect, it } from 'vitest'
 import {
   escapeVelocity,

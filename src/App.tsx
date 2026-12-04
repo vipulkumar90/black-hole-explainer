@@ -1,3 +1,12 @@
+/**
+ * App shell: router + the parts every page shares (skip link, top bar, footer).
+ *
+ * Pages:  "/"        → StoryPage   (scrolling explainer)
+ *         "/sandbox" → SandboxPage (free-play black hole)
+ * The active story chapter is tracked here because both the top bar (phone chapter menu)
+ * and the story page (desktop rail) need it.
+ */
+
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'

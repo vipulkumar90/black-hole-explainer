@@ -1,3 +1,7 @@
+/**
+ * Thin orange bar under the top bar showing how far down the story you are.
+ */
+
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
