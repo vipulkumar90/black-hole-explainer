@@ -63,8 +63,9 @@
 
 /* ---------- Panel ---------- */
 .sandbox__panel {
-  max-height: 42dvh;
+  max-height: var(--sheet-peek); /* collapsed: handle + the gravity slider */
   overflow-y: auto;
+  transition: max-height var(--dur-panel) var(--ease-out);
   padding: var(--space-5) max(var(--space-5), var(--safe-right)) calc(var(--space-5) + var(--safe-bottom))
     max(var(--space-5), var(--safe-left));
   background: var(--bg);
@@ -72,6 +73,47 @@
   display: grid;
   gap: var(--space-5);
   align-content: start;
+}
+.sandbox {
+  --sheet-peek: 13.5rem;
+}
+.sandbox__panel.is-open {
+  max-height: 55dvh;
+}
+.sandbox__more {
+  display: grid;
+  gap: var(--space-5);
+}
+/* The sheet handle: a wide, easy target with a short grab bar */
+.sandbox__handle {
+  justify-self: center;
+  width: 100%;
+  height: var(--tap);
+  margin-top: calc(var(--space-5) * -1);
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  position: relative;
+}
+.sandbox__handle::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 2.5rem;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hairline);
+  transform: translate(-50%, -50%);
+}
+.sandbox__handle:hover::after,
+.sandbox__handle:focus-visible::after {
+  background: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sandbox__panel {
+    transition: none;
+  }
 }
 .sandbox__lede {
   display: none; /* phones: the stage needs the room, and the slider note explains itself */
@@ -136,6 +178,9 @@
   }
   .sandbox__lede {
     display: block;
+  }
+  .sandbox__handle {
+    display: none;
   }
   .sandbox__panel {
     max-height: none;

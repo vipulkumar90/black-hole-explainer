@@ -7,10 +7,11 @@
  * Screenshot/debug only: #/sandbox?az=…&el=…&d=…&g=… sets the starting camera and gravity.
  */
 
-import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { SceneBackdrop } from '../components/SceneBackdrop'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
 import { gravityStage } from '../scene/gravityStage'
 import { useOrbitControls } from '../scene/useOrbitControls'
@@ -25,11 +26,19 @@ function param(params: URLSearchParams, key: string): number | null {
   return Number.isFinite(v) ? v : null
 }
 
+/** Same breakpoint as the CSS: from here the controls sit in a side panel instead of a bottom sheet. */
+const SIDE_PANEL = '(min-width: 1024px), (min-width: 640px) and (orientation: landscape)'
+const SWIPE_PX = 28
+
 export function SandboxPage() {
   const { t, i18n } = useTranslation()
   const stage = useRef<HTMLDivElement>(null)
   const hintId = useId()
   const [params] = useSearchParams()
+  const sheet = !useMediaQuery(SIDE_PANEL) // phone / portrait tablet: controls are a bottom sheet
+  const [open, setOpen] = useState(false)
+  const dragFrom = useRef<number | null>(null)
+  const sheetId = useId()
 
   // Optional starting values from the URL (used for screenshots); otherwise the story's view.
   const initial = useMemo<Orbit>(() => {
@@ -46,6 +55,27 @@ export function SandboxPage() {
   const pct = Math.round(gravity * 100)
   const deg = Math.round((orbit.el * 180) / Math.PI)
   const fmt = new Intl.NumberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 1 })
+
+  // The handle: a swipe up opens and a swipe down closes; a plain tap, Enter or Space (all arrive as a click) toggles.
+  const swiped = useRef(false)
+  const onHandleDown = (e: PointerEvent) => {
+    dragFrom.current = e.clientY
+    swiped.current = false
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onHandleUp = (e: PointerEvent) => {
+    if (dragFrom.current === null) return
+    const dy = e.clientY - dragFrom.current
+    dragFrom.current = null
+    if (Math.abs(dy) > SWIPE_PX) {
+      swiped.current = true
+      setOpen(dy < 0)
+    }
+  }
+  const onHandleClick = () => {
+    if (swiped.current) swiped.current = false
+    else setOpen(!open)
+  }
 
   return (
     <div className="sandbox">
@@ -67,7 +97,18 @@ export function SandboxPage() {
         <h1 className="sandbox__title">{t('sandbox.title')}</h1>
       </div>
 
-      <aside className="sandbox__panel" aria-labelledby="sandbox-controls">
+      <aside className={`sandbox__panel ${open ? 'is-open' : ''}`} aria-labelledby="sandbox-controls">
+        <button
+          type="button"
+          className="sandbox__handle"
+          aria-expanded={open}
+          aria-controls={sheetId}
+          aria-label={t(open ? 'sandbox.sheetClose' : 'sandbox.sheetOpen')}
+          onPointerDown={onHandleDown}
+          onPointerUp={onHandleUp}
+          onPointerCancel={() => (dragFrom.current = null)}
+          onClick={onHandleClick}
+        />
         <h2 id="sandbox-controls" className="visually-hidden">
           {t('sandbox.controls')}
         </h2>
@@ -96,25 +137,27 @@ export function SandboxPage() {
           </p>
         </div>
 
-        <dl className="readouts">
-          <div>
-            <dt>{t('sandbox.distance')}</dt>
-            <dd className="tabular">{t('sandbox.distanceValue', { n: fmt.format(orbit.dist) })}</dd>
-          </div>
-          <div>
-            <dt>{t('sandbox.angle')}</dt>
-            <dd className="tabular">
-              {deg === 0
-                ? t('sandbox.angleLevel')
-                : t(deg > 0 ? 'sandbox.angleAbove' : 'sandbox.angleBelow', { n: Math.abs(deg) })}
-            </dd>
-          </div>
-        </dl>
+        <div id={sheetId} className="sandbox__more" inert={sheet && !open}>
+          <dl className="readouts">
+            <div>
+              <dt>{t('sandbox.distance')}</dt>
+              <dd className="tabular">{t('sandbox.distanceValue', { n: fmt.format(orbit.dist) })}</dd>
+            </div>
+            <div>
+              <dt>{t('sandbox.angle')}</dt>
+              <dd className="tabular">
+                {deg === 0
+                  ? t('sandbox.angleLevel')
+                  : t(deg > 0 ? 'sandbox.angleAbove' : 'sandbox.angleBelow', { n: Math.abs(deg) })}
+              </dd>
+            </div>
+          </dl>
 
-        <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
-          {t('sandbox.reset')}
-        </button>
-        {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}
+          <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
+            {t('sandbox.reset')}
+          </button>
+          {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}
+        </div>
       </aside>
     </div>
   )
