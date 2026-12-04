@@ -17,7 +17,6 @@ export type RealBlackHole = {
   massSolar: number
   /** Distance in light-years (approximate). */
   distanceLy: number
-  year: number
   /** Where to read more. */
   sourceUrl: string
 }
@@ -27,21 +26,18 @@ export const REAL_BLACK_HOLES: readonly RealBlackHole[] = [
     id: 'sgrA',
     massSolar: 4.3e6,
     distanceLy: 27_000,
-    year: 2022,
     sourceUrl: 'https://news.mit.edu/2022/first-supermassive-black-hole-sagitarrius-0512',
   },
   {
     id: 'm87',
     massSolar: 6.5e9,
     distanceLy: 55e6,
-    year: 2019,
     sourceUrl: 'https://iopscience.iop.org/article/10.3847/2041-8213/ab0ec7/meta',
   },
   {
     id: 'gw150914',
     massSolar: 62,
     distanceLy: 1.3e9,
-    year: 2015,
     sourceUrl: 'https://ligo.org/science-summaries/gw150914/',
   },
 ]

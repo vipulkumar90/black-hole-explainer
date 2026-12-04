@@ -46,6 +46,9 @@ export class BlackHoleRenderer {
   private gl: WebGL2RenderingContext
   private prog: WebGLProgram | null = null
   private buf: WebGLBuffer | null = null
+  private shaders: WebGLShader[] = [] // alive only between link() and finishInit()
+  private ready = false // true once the program is linked and its uniforms are set up
+  private initRaf = 0
   private u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {}
 
   // loop state
@@ -106,37 +109,82 @@ export class BlackHoleRenderer {
 
   private initGL() {
     const gl = this.gl
-    this.prog = this.link(VERT, fragSrc)
-    gl.useProgram(this.prog)
-    for (const n of UNIFORMS) this.u[n] = gl.getUniformLocation(this.prog, n)
+    this.ready = false
+    cancelAnimationFrame(this.initRaf)
 
+    const prog = this.link(VERT, fragSrc)
+    this.prog = prog
     this.buf = gl.createBuffer()
+
+    // Browsers that offer KHR_parallel_shader_compile compile in the background; asking for the result right away
+    // would stall the page for the whole compile (hundreds of ms on a phone). So poll for completion instead.
+    const parallel = gl.getExtension('KHR_parallel_shader_compile')
+    const start = () => {
+      this.ready = true
+      if (this.running && !this.lost) this.raf = requestAnimationFrame(this.tick)
+      else this.requestDraw()
+    }
+    const poll = () => {
+      if (this.prog !== prog) return // disposed or rebuilt meanwhile
+      if (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
+        this.initRaf = requestAnimationFrame(poll)
+        return
+      }
+      try {
+        this.finishInit(prog)
+      } catch (e) {
+        console.warn('[black hole] shader failed, using fallback', e)
+        this.opts.onFail?.()
+        return
+      }
+      start()
+    }
+    if (parallel) this.initRaf = requestAnimationFrame(poll)
+    else {
+      this.finishInit(prog) // no extension: compile status is read now (and a failure throws to create())
+      start()
+    }
+  }
+
+  /** Reads the compile/link result and sets up what needs a linked program: uniforms, the triangle, the attribute. */
+  private finishInit(prog: WebGLProgram) {
+    const gl = this.gl
+    const shaders = this.shaders
+    this.shaders = []
+    const ok =
+      shaders.every((s) => gl.getShaderParameter(s, gl.COMPILE_STATUS)) && gl.getProgramParameter(prog, gl.LINK_STATUS)
+    const log = ok
+      ? ''
+      : (shaders.map((s) => gl.getShaderInfoLog(s)).find(Boolean) ?? gl.getProgramInfoLog(prog) ?? 'shader failed')
+    for (const s of shaders) gl.deleteShader(s) // the linked program keeps what it needs
+    if (!ok) {
+      gl.deleteProgram(prog)
+      this.prog = null
+      throw new Error(log)
+    }
+    gl.useProgram(prog)
+    for (const n of UNIFORMS) this.u[n] = gl.getUniformLocation(prog, n)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW) // one big triangle
-    const loc = gl.getAttribLocation(this.prog, 'aPos')
+    const loc = gl.getAttribLocation(prog, 'aPos')
     gl.enableVertexAttribArray(loc)
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
   }
 
+  /** Starts compiling and linking; the result is read later in finishInit. */
   private link(vs: string, fs: string) {
     const gl = this.gl
     const compile = (type: number, src: string) => {
       const s = gl.createShader(type)!
       gl.shaderSource(s, src)
       gl.compileShader(s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'compile failed')
+      this.shaders.push(s)
       return s
     }
-    const v = compile(gl.VERTEX_SHADER, vs)
-    const f = compile(gl.FRAGMENT_SHADER, fs)
     const p = gl.createProgram()!
-    gl.attachShader(p, v)
-    gl.attachShader(p, f)
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs))
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs))
     gl.linkProgram(p)
-    // The linked program keeps what it needs; the shader objects can go.
-    gl.deleteShader(v)
-    gl.deleteShader(f)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link failed')
     return p
   }
 
@@ -148,17 +196,15 @@ export class BlackHoleRenderer {
   }
 
   private onRestored = () => {
+    this.lost = false // draw() still waits for `ready`, which initGL sets (now, or after the background compile)
     try {
       this.initGL()
     } catch (e) {
       // Stay "lost" so nothing draws with dead GL handles, and let the page swap in the fallback.
       console.warn('[black hole] could not restore context', e)
+      this.lost = true
       this.opts.onFail?.()
-      return
     }
-    this.lost = false
-    if (this.running) this.raf = requestAnimationFrame(this.tick)
-    else this.requestDraw()
   }
 
   // ---------- public API ----------
@@ -208,12 +254,15 @@ export class BlackHoleRenderer {
   dispose() {
     this.pause()
     cancelAnimationFrame(this.pendingDraw)
+    cancelAnimationFrame(this.initRaf)
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored)
     // Don't force-lose the context: React StrictMode/HMR re-mount on the same <canvas>, and getContext()
     // would hand back the lost context, so the second mount would show the fallback.
+    for (const s of this.shaders) this.gl.deleteShader(s)
     this.gl.deleteBuffer(this.buf)
     this.gl.deleteProgram(this.prog)
+    this.prog = null // also stops a pending compile poll
   }
 
   // ---------- drawing ----------
@@ -244,7 +293,7 @@ export class BlackHoleRenderer {
 
   private draw(t: number) {
     const v = this.view
-    if (!v || this.lost) return
+    if (!v || this.lost || !this.ready) return
     const gl = this.gl
     const { width: w, height: h } = this.canvas
     gl.viewport(0, 0, w, h)

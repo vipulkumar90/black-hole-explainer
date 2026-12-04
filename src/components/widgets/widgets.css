@@ -143,6 +143,9 @@
 }
 .widget__link {
   justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   color: var(--text);
   text-underline-offset: 0.25em;
 }

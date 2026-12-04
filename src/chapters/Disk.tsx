@@ -31,7 +31,7 @@ export function Disk() {
           label={t('chapters.disk.widget.angle')}
           value={deg}
           min={0}
-          max={85}
+          max={84} // the camera stops at ~84.8° (EL_LIMIT)
           onChange={setDeg}
           valueText={`${deg}°`}
         />

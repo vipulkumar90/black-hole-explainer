@@ -1,7 +1,6 @@
 {
   "meta": {
-    "title": "ブラックホール解説",
-    "tagline": "光を曲げ、時間を遅らせ、そして安全に落ちてみる。インタラクティブなブラックホール入門。"
+    "title": "ブラックホール解説"
   },
   "nav": {
     "story": "ストーリー",
@@ -10,7 +9,8 @@
     "close": "閉じる",
     "skipToContent": "本文へスキップ",
     "language": "言語",
-    "progress": "読み進めた割合"
+    "progress": "読み進めた割合",
+    "primary": "メイン"
   },
   "theme": {
     "toDark": "ダークモードに切り替え",
@@ -20,8 +20,7 @@
     "kicker": "ブラックホールのインタラクティブ入門",
     "title": "光さえ、逃げられない。",
     "lede": "ブラックホールは宇宙でいちばん奇妙な存在であり、同時にいちばんシンプルな存在でもあります。スクロールして、ひとつずつ紐解いていきましょう。",
-    "cta": "ストーリーを始める",
-    "scroll": "スクロール"
+    "cta": "ストーリーを始める"
   },
   "chapters": {
     "escape": {
@@ -461,7 +460,7 @@
     "creditsTitle": "クレジット",
     "credits": {
       "made": "デザイン・制作：Vipul Kumar",
-      "fonts": "書体：Space Grotesk、Inter Tight、Zen Kaku Gothic New。SIL Open Font Licenseのもと、Google Fontsから配信されています。",
+      "fonts": "書体：Space Grotesk、Inter Tight、Zen Kaku Gothic New。SIL Open Font Licenseのもと、Fontsource経由で自前配信しています。",
       "tech": "React、TypeScript、Vite、i18next、react-routerで作られています。ブラックホールは生のWebGL2で描いています。",
       "original": "シェーダー、文章、ウィジェットはすべてオリジナルです。第三者の画像は使っていません。"
     }

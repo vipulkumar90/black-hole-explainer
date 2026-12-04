@@ -30,8 +30,10 @@ export function Formation() {
   const lang = i18n.resolvedLanguage ?? 'en'
   const [pos, setPos] = useState(Math.round(toSlider(1, MIN, MAX) * STEPS)) // start at 1 solar mass: our Sun
   const mass = fromSlider(pos / STEPS, MIN, MAX)
-  const remnant = remnantForStar(mass)
-  const massText = `${formatNumber(mass, lang, mass < 10 ? 1 : 0)} M☉`
+  // Judge the number the reader sees (rounded), so "8.0 M☉" never sits on the wrong side of the 8 M☉ cut-off.
+  const shown = Number(mass.toFixed(mass < 10 ? 1 : 0))
+  const remnant = remnantForStar(shown)
+  const massText = `${formatNumber(shown, lang, mass < 10 ? 1 : 0)} M☉`
 
   return (
     <>

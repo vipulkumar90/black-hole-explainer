@@ -21,6 +21,8 @@ export const chapterDomId = (id: ChapterId) => `ch-${id}`
 export function scrollToChapter(id: ChapterId) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   document.getElementById(chapterDomId(id))?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  // Move focus to the chapter heading so keyboard and screen-reader users land where the page did (no extra scroll).
+  document.getElementById(`${id}-title`)?.focus({ preventScroll: true })
 }
 
 /**

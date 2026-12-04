@@ -18,7 +18,16 @@ import { DEFAULT_ORBIT } from './camera'
 
 export const PLATE_BREAKPOINT = 900 // ≥ this width: "plate and page" split
 
-export function computeView(width: number, height: number, variant: SceneVariant): View {
+/**
+ * `wide` says whether the CSS "plate and page" layout is active. The story passes the media query result, because the
+ * element's own width excludes a visible scrollbar and could disagree with the CSS breakpoint by ~15px.
+ */
+export function computeView(
+  width: number,
+  height: number,
+  variant: SceneVariant,
+  wide = width >= PLATE_BREAKPOINT,
+): View {
   const w = Math.max(1, width) // a 0px element (e.g. hidden) must not produce NaN / Infinity
   const h = Math.max(1, height)
   let cx: number, cy: number, plateW: number
@@ -26,7 +35,7 @@ export function computeView(width: number, height: number, variant: SceneVariant
     cx = w / 2
     cy = h / 2
     plateW = w
-  } else if (w >= PLATE_BREAKPOINT) {
+  } else if (wide) {
     plateW = w * 0.6 // page column takes the right ~40%
     cx = plateW / 2 + w * 0.02
     cy = h * 0.5
@@ -36,7 +45,7 @@ export function computeView(width: number, height: number, variant: SceneVariant
     cy = h * 0.34
   }
   // Fit the disk (≈ 26 r_s across) into the plate width, and the lensed halo (≈ 14 r_s tall) into the height.
-  const unitsPerPx = Math.max(26 / (plateW * 0.94), 14 / (h * (w >= PLATE_BREAKPOINT ? 0.62 : 0.5)))
+  const unitsPerPx = Math.max(26 / (plateW * 0.94), 14 / (h * (wide ? 0.62 : 0.5)))
   // Framed for the default camera distance (the story view, and the sandbox before you zoom).
   const tanHalf = (unitsPerPx * (h / 2)) / DEFAULT_ORBIT.dist
   return { cx, cy, unitsPerPx, tanHalf }

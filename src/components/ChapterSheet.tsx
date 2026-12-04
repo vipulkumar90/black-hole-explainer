@@ -19,10 +19,7 @@ export function ChapterSheet({ active }: { active: ChapterId | null }) {
     close()
     if (onStory)
       requestAnimationFrame(() => scrollToChapter(id)) // let the dialog release scroll first
-    else {
-      navigate('/')
-      setTimeout(() => scrollToChapter(id), 50) // story sections mount after navigation
-    }
+    else navigate('/', { state: { chapter: id } }) // StoryPage scrolls there once its sections have mounted
   }
 
   return (
@@ -43,7 +40,12 @@ export function ChapterSheet({ active }: { active: ChapterId | null }) {
         ref={dialog}
         className="chapter-sheet"
         aria-label={t('nav.chapters')}
-        onClick={(e) => e.target === dialog.current && close()} // tap on backdrop closes
+        onClick={(e) => {
+          // A tap on the backdrop closes; a tap on the sheet's own padding must not. (Both report the dialog as the
+          // target, so compare with its box.)
+          const r = dialog.current?.getBoundingClientRect()
+          if (r && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) close()
+        }}
       >
         <div className="chapter-sheet__handle" aria-hidden="true" />
         <header className="chapter-sheet__head">

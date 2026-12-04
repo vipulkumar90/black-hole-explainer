@@ -1,7 +1,6 @@
 {
   "meta": {
-    "title": "Black Hole Explainer",
-    "tagline": "An interactive guide to black holes: bend light, slow time, and fall in, safely."
+    "title": "Black Hole Explainer"
   },
   "nav": {
     "story": "Story",
@@ -10,7 +9,8 @@
     "close": "Close",
     "skipToContent": "Skip to content",
     "language": "Language",
-    "progress": "Reading progress"
+    "progress": "Reading progress",
+    "primary": "Main"
   },
   "theme": {
     "toDark": "Switch to dark mode",
@@ -20,8 +20,7 @@
     "kicker": "An interactive guide to black holes",
     "title": "Even light can’t escape.",
     "lede": "Black holes are the strangest things in the universe, and also some of the simplest. Scroll to take them apart, one idea at a time.",
-    "cta": "Start the story",
-    "scroll": "Scroll"
+    "cta": "Start the story"
   },
   "chapters": {
     "escape": {
@@ -461,7 +460,7 @@
     "creditsTitle": "Credits",
     "credits": {
       "made": "Designed and built by Vipul Kumar.",
-      "fonts": "Typefaces: Space Grotesk, Inter Tight and Zen Kaku Gothic New, served by Google Fonts under the SIL Open Font License.",
+      "fonts": "Typefaces: Space Grotesk, Inter Tight and Zen Kaku Gothic New (SIL Open Font License), self-hosted through Fontsource.",
       "tech": "Built with React, TypeScript, Vite, i18next and react-router. The black hole is drawn with raw WebGL2.",
       "original": "The shader, the text and the widgets are original. No third-party images are used."
     }

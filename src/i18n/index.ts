@@ -20,6 +20,7 @@ export type Lang = (typeof LANGUAGES)[number]['code']
 const syncHtml = (lng: string) => {
   const lang: Lang = lng.startsWith('ja') ? 'ja' : 'en'
   document.documentElement.lang = lang
+  if (lang === 'ja') void import('./japaneseFonts')
   document.title = i18n.t('meta.title') + (lang === 'ja' ? ' · Black Hole Explainer' : ' · ブラックホール解説')
 }
 

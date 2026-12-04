@@ -3,8 +3,9 @@
  * The black hole canvas stays pinned behind everything; the text scrolls over it.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { ChapterRail } from '../components/ChapterRail'
 import { SceneBackdrop } from '../components/SceneBackdrop'
 import { CHAPTER_BODIES } from '../chapters'
@@ -21,6 +22,13 @@ import './StoryPage.css'
 export function StoryPage({ active }: { active: ChapterId | null }) {
   const { t } = useTranslation()
   const plate = useMediaQuery(`(min-width: ${PLATE_BREAKPOINT}px)`)
+
+  // Arriving from another page with a chapter in mind (the chapter menu on /sandbox, /quiz, ...): the sections
+  // exist by the time this effect runs, so scroll straight to it.
+  const target = (useLocation().state as { chapter?: ChapterId } | null)?.chapter
+  useEffect(() => {
+    if (target) scrollToChapter(target)
+  }, [target])
 
   // The pinned black hole follows the chapter on screen. A chapter widget can override part of that
   // (e.g. the light-bending slider), and only the active chapter's override applies.
@@ -86,7 +94,7 @@ export function StoryPage({ active }: { active: ChapterId | null }) {
             <section key={id} id={chapterDomId(id)} className="story-section chapter" aria-labelledby={`${id}-title`}>
               <div className="page">
                 <p className="chapter__label tabular">{t('chapter.label', { n: i + 1 })}</p>
-                <h2 id={`${id}-title`} className="chapter__title">
+                <h2 id={`${id}-title`} className="chapter__title" tabIndex={-1}>
                   {t(`chapters.${id}.title`)}
                 </h2>
                 <p className="chapter__teaser">{t(`chapters.${id}.teaser`)}</p>

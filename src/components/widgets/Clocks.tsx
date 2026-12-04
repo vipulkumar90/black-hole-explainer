@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useRef } from 'react'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import './widgets.css'
 
 const FAR_SPEED = 90 // degrees per second: a full turn every 4 s
@@ -15,6 +16,7 @@ export function Clocks({ rate, farLabel, nearLabel }: { rate: number; farLabel: 
   const farHand = useRef<SVGLineElement>(null)
   const nearHand = useRef<SVGLineElement>(null)
   const rateRef = useRef(rate)
+  const still = useMediaQuery('(prefers-reduced-motion: reduce)')
 
   useEffect(() => {
     rateRef.current = rate
@@ -22,7 +24,7 @@ export function Clocks({ rate, farLabel, nearLabel }: { rate: number; farLabel: 
 
   useEffect(() => {
     const el = wrap.current
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!el || still) return
     let raf = 0
     let last = 0
     let visible = false
@@ -51,7 +53,15 @@ export function Clocks({ rate, farLabel, nearLabel }: { rate: number; farLabel: 
       io.disconnect()
       cancelAnimationFrame(raf)
     }
-  }, [])
+  }, [still])
+
+  // Reduced motion: no ticking, but a still snapshot of the same story. After the far clock's hand has turned a
+  // quarter, the near clock's hand has turned only `rate` of that, so the gap between them shows the slowdown.
+  useEffect(() => {
+    if (!still) return
+    farHand.current?.setAttribute('transform', 'rotate(90 50 50)')
+    nearHand.current?.setAttribute('transform', `rotate(${90 * rate} 50 50)`)
+  }, [still, rate])
 
   return (
     <div ref={wrap} className="clocks" aria-hidden="true">

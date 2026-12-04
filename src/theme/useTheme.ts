@@ -30,7 +30,11 @@ export function useTheme() {
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: light)')
     const onChange = () => {
-      if (localStorage.getItem(THEME_KEY)) return
+      try {
+        if (localStorage.getItem(THEME_KEY)) return
+      } catch {
+        /* storage blocked: treat as "no saved choice" and follow the OS */
+      }
       root().dataset.theme = mq.matches ? 'light' : 'dark'
       setThemeState(current())
     }

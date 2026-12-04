@@ -7,23 +7,29 @@
  * and the story page (desktop rail) need it.
  */
 
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HashRouter, Link, Route, Routes, useLocation } from 'react-router'
 import { TopBar } from './components/TopBar'
 import { useActiveChapter } from './hooks/useActiveChapter'
-import { QuizPage } from './pages/QuizPage'
-import { SourcesPage } from './pages/SourcesPage'
-import { SandboxPage } from './pages/SandboxPage'
 import { StoryPage } from './pages/StoryPage'
 import './styles/layout.css'
 
+// The story is the landing page, so it ships in the main bundle. The other pages load when first visited.
+const SandboxPage = lazy(() => import('./pages/SandboxPage').then((m) => ({ default: m.SandboxPage })))
+const QuizPage = lazy(() => import('./pages/QuizPage').then((m) => ({ default: m.QuizPage })))
+const SourcesPage = lazy(() => import('./pages/SourcesPage').then((m) => ({ default: m.SourcesPage })))
+
 function Shell() {
   const { t } = useTranslation()
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
   const active = useActiveChapter(pathname)
 
-  useEffect(() => scrollTo(0, 0), [pathname])
+  // Back to the top on every page change, unless the page was opened to jump to a chapter (StoryPage scrolls there).
+  const jumpTo = (state as { chapter?: string } | null)?.chapter
+  useEffect(() => {
+    if (!jumpTo) scrollTo(0, 0)
+  }, [pathname, jumpTo])
 
   return (
     <>
@@ -36,13 +42,15 @@ function Shell() {
       </a>
       <TopBar active={active} />
       <main id="main" tabIndex={-1} className={pathname === '/sandbox' ? 'main main--app' : 'main'}>
-        <Routes>
-          <Route path="/" element={<StoryPage active={active} />} />
-          <Route path="/sandbox" element={<SandboxPage />} />
-          <Route path="/quiz" element={<QuizPage />} />
-          <Route path="/sources" element={<SourcesPage />} />
-          <Route path="*" element={<StoryPage active={active} />} />
-        </Routes>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/" element={<StoryPage active={active} />} />
+            <Route path="/sandbox" element={<SandboxPage />} />
+            <Route path="/quiz" element={<QuizPage />} />
+            <Route path="/sources" element={<SourcesPage />} />
+            <Route path="*" element={<StoryPage active={active} />} />
+          </Routes>
+        </Suspense>
       </main>
       {pathname !== '/sandbox' && (
         <footer className="footer">

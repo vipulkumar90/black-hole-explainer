@@ -13,7 +13,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BlackHoleRenderer } from '../scene/BlackHoleRenderer'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
-import { computeView, project, type SceneVariant, type View } from '../scene/view'
+import { useMediaQuery } from '../hooks/useMediaQuery'
+import { PLATE_BREAKPOINT, computeView, project, type SceneVariant, type View } from '../scene/view'
 import './SceneBackdrop.css'
 
 /** Below this the labels would collide with the screen edge; the caption carries the explanation instead. */
@@ -64,6 +65,7 @@ export function SceneBackdrop({
   const syncRef = useRef<() => void>(() => {})
   const [view, setView] = useState<View | null>(null)
   const [webgl, setWebgl] = useState(true)
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)') // re-creates the renderer if it changes
 
   // Pass camera / gravity changes straight to the renderer (no re-creation, no per-frame React work).
   // (Declared before the setup effect below, so on mount the refs hold the first values when it runs.)
@@ -90,7 +92,7 @@ export function SceneBackdrop({
     const cv = canvas.current
     if (!el || !cv) return
     const renderer = BlackHoleRenderer.create(cv, {
-      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      reducedMotion: reducedMotion,
       coarsePointer: matchMedia('(pointer: coarse)').matches,
       onFail: () => setWebgl(false),
     })
@@ -105,7 +107,12 @@ export function SceneBackdrop({
 
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
-      const v = computeView(width, height, variant)
+      const v = computeView(
+        width,
+        height,
+        variant,
+        variant === 'story' ? matchMedia(`(min-width: ${PLATE_BREAKPOINT}px)`).matches : undefined,
+      )
       renderer.setView(v, width, height)
       setView(v)
     })
@@ -132,7 +139,7 @@ export function SceneBackdrop({
       syncRef.current = () => {}
       renderer.dispose()
     }
-  }, [variant])
+  }, [variant, reducedMotion])
 
   const callouts = showCallouts && view && webgl && innerWidth >= CALLOUT_MIN_WIDTH
 
@@ -165,8 +172,9 @@ export function SceneBackdrop({
 
 /** Static stand-in when WebGL2 is unavailable. */
 function FallbackHole() {
+  const { t } = useTranslation()
   return (
-    <div className="scene__fallback" aria-hidden="true">
+    <div className="scene__fallback" role="img" aria-label={t('scene.alt')}>
       <div className="scene__fallback-halo" />
       <div className="scene__fallback-shadow" />
       <div className="scene__fallback-disk" />

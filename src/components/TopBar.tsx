@@ -27,7 +27,7 @@ export function TopBar({ active }: { active: ChapterId | null }) {
           <span className="brand__word">{t('meta.title')}</span>
         </Link>
 
-        <nav className="topbar__nav" aria-label="Primary">
+        <nav className="topbar__nav" aria-label={t('nav.primary')}>
           <NavLink to="/" end>
             {t('nav.story')}
           </NavLink>

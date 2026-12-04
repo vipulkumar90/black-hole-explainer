@@ -25,6 +25,13 @@ describe('computeView', () => {
     expect(computeView(PLATE_BREAKPOINT, 800, 'story').cx).toBeLessThan(PLATE_BREAKPOINT / 2)
     expect(computeView(375, 740, 'story').cy).toBeCloseTo(740 * 0.34, 6)
   })
+  it('follows the `wide` flag the CSS media query reports, not the element width', () => {
+    // 885px of element width + a 15px scrollbar = a 900px viewport: the CSS already shows the plate layout.
+    const css = computeView(885, 800, 'story', true)
+    expect(css.cx).toBeLessThan(885 / 2)
+    expect(computeView(885, 800, 'story', false).cy).toBeCloseTo(800 * 0.34, 6)
+    expect(computeView(885, 800, 'story').cy).toBeCloseTo(800 * 0.34, 6) // default: judged by width alone
+  })
   it('project() maps the hole centre to (cx, cy)', () => {
     const v = computeView(1280, 800, 'story')
     expect(project(v, 0, 0)).toEqual({ x: v.cx, y: v.cy })

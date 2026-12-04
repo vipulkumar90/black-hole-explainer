@@ -225,3 +225,8 @@
     display: none;
   }
 }
+
+/* Chapter headings take focus after a jump (see scrollToChapter); no ring on a heading */
+.chapter__title:focus {
+  outline: none;
+}

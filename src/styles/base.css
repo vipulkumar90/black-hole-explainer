@@ -89,3 +89,9 @@ button {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The hero starts below the first screen via a big top margin. Without this, that margin collapses through #root and
+   <body>, so the browser sees the whole body "jump" down when React first renders (a false layout shift of 0.58). */
+#root {
+  display: flow-root;
+}

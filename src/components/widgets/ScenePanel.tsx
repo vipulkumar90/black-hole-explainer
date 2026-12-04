@@ -7,7 +7,7 @@
  * Pass a stable (memoised) `orbit` so the renderer isn't re-targeted on every render.
  */
 
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SceneBackdrop } from '../SceneBackdrop'
 import type { ChapterId } from '../../content/chapters'
 import { useStoryScene } from '../../content/storyScene'
@@ -21,6 +21,8 @@ type Props = { chapter: ChapterId; orbit?: Orbit; gravity?: number; doppler?: nu
 export function ScenePanel({ chapter, orbit, gravity, doppler }: Props) {
   const plate = useMediaQuery(`(min-width: ${PLATE_BREAKPOINT}px)`)
   const { setOverride } = useStoryScene()
+  const box = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
 
   useEffect(() => {
     if (!plate) return
@@ -28,10 +30,22 @@ export function ScenePanel({ chapter, orbit, gravity, doppler }: Props) {
     return () => setOverride(chapter, null)
   }, [plate, chapter, orbit, gravity, doppler, setOverride])
 
+  // Each window owns a WebGL context. Create it only while the window is within a screen or so of the viewport, and
+  // release it when the reader has scrolled well past: phones keep only a few contexts alive.
+  useEffect(() => {
+    const el = box.current
+    if (plate || !el) return
+    const io = new IntersectionObserver((entries) => setNear(entries[entries.length - 1].isIntersecting), {
+      rootMargin: '600px 0px', // about a screen either side
+    })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [plate])
+
   if (plate) return null
   return (
-    <div className="scene-window">
-      <SceneBackdrop variant="sandbox" orbit={orbit} gravity={gravity} doppler={doppler} />
+    <div ref={box} className="scene-window">
+      {near && <SceneBackdrop variant="sandbox" orbit={orbit} gravity={gravity} doppler={doppler} />}
     </div>
   )
 }

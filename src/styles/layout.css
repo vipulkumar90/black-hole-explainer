@@ -130,7 +130,8 @@
 .chapter-rail {
   display: none;
 }
-@media (min-width: 1024px) {
+/* The rail needs a mouse (hover labels, small targets). Touch screens, even wide ones, keep the chapter menu button. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .chapter-rail {
     display: block;
     position: fixed;

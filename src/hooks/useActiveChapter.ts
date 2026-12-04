@@ -7,7 +7,6 @@
 import { useEffect, useState } from 'react'
 import { CHAPTERS, chapterDomId, type ChapterId } from '../content/chapters'
 
-/** The chapter crossing the middle band of the viewport, or null (e.g. on the hero). */
 /** `routeKey` re-scans when the page changes (sections mount/unmount with the route). */
 export function useActiveChapter(routeKey: string): ChapterId | null {
   const [active, setActive] = useState<ChapterId | null>(null)
@@ -27,7 +26,10 @@ export function useActiveChapter(routeKey: string): ChapterId | null {
       { rootMargin: '-45% 0px -45% 0px' },
     )
     els.forEach((el) => io.observe(el))
-    return () => io.disconnect()
+    return () => {
+      io.disconnect()
+      setActive(null) // leaving the story page: no chapter is "current" on the next one
+    }
   }, [routeKey])
 
   return active
