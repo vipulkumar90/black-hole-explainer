@@ -488,6 +488,10 @@
       "rays": {
         "title": "Light-ray lab",
         "text": "Fire beams of light past a black hole and see which ones escape, which loop around it, and which are swallowed."
+      },
+      "ring": {
+        "title": "Einstein ring",
+        "text": "Line a distant galaxy up behind a heavy lens and watch its light bend into arcs and a full ring."
       }
     },
     "rays": {
@@ -534,6 +538,25 @@
           }
         }
       }
+    },
+    "ring": {
+      "hint": "Drag the galaxy, or use the sliders.",
+      "x": "Galaxy left or right",
+      "y": "Galaxy up or down",
+      "mass": "Lens mass",
+      "massValue": "10^{{n}} solar masses",
+      "einstein": "Size of the ring (Einstein radius)",
+      "arcsec": "{{n}} arcseconds",
+      "brightening": "Total brightening",
+      "times": "{{n}} times",
+      "huge": "enormous",
+      "state": {
+        "ring": "Perfectly lined up: the galaxy's light is bent all the way round the lens into a full ring, an Einstein ring.",
+        "arc": "Almost lined up: the image stretches into a bright arc around the lens, with a fainter partner on the other side.",
+        "two": "Off to one side: two separate images, a large stretched arc on the near side and a small one close to the lens.",
+        "far": "Far from the line-up: two images that are hardly bent or brightened. The lens barely matters here."
+      },
+      "note": "Sizes assume a lens 1 gigaparsec away and the galaxy at 2 gigaparsecs, using simple flat-space distances, so they are about right rather than survey-grade. Real Einstein rings are seen by the Hubble and Webb telescopes; most are made by galaxies or galaxy clusters, not by a single black hole."
     }
   }
 }

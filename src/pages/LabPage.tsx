@@ -9,7 +9,10 @@ import './Pages.css'
 import './LabPage.css'
 
 /** The experiments, in order. `to` is the route; the text is in the locale files under lab.cards.<id>. */
-const CARDS = [{ id: 'rays', to: '/lab/rays' }] as const
+const CARDS = [
+  { id: 'rays', to: '/lab/rays' },
+  { id: 'ring', to: '/lab/ring' },
+] as const
 
 export function LabPage() {
   const { t } = useTranslation()

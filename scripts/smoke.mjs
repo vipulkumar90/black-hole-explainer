@@ -135,10 +135,29 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   check('lab: the three challenges complete', done === 3, `done=${done}`)
 }
 
+// ---- lab: Einstein ring
+{
+  const p = await newPage({ device: devices['Pixel 7'] })
+  await p.goto(BASE + '#/lab/ring', { waitUntil: 'networkidle' })
+  await p.locator('#ring-x').fill('0')
+  await p.locator('#ring-y').fill('0')
+  check('ring: lined up says full ring', /full ring/.test(await text(p, '.ringlab__outcome')))
+  await p.locator('#ring-x').fill('2')
+  check('ring: far off says barely bent', /hardly bent|Far from/.test(await text(p, '.ringlab__outcome')))
+  const lit = () =>
+    p.locator('.ringlab__canvas').evaluate((c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 120) n++
+      return n
+    })
+  check('ring: the picture has lit pixels', (await lit()) > 20)
+}
+
 // ---- Japanese pages render and do not overflow
 {
   const p = await newPage({ device: devices['iPhone 15'], lang: 'ja' })
-  for (const route of ['', '#/sandbox', '#/lab', '#/lab/rays', '#/quiz', '#/sources']) {
+  for (const route of ['', '#/sandbox', '#/lab', '#/lab/rays', '#/lab/ring', '#/quiz', '#/sources']) {
     await p.goto(BASE + route, { waitUntil: 'networkidle' })
     check(
       `ja ${route || '#/'}: no overflow`,

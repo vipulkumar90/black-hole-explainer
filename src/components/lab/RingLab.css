@@ -1,0 +1,43 @@
+/* Einstein-ring toy. The picture is a dark plate in both themes. */
+.ringlab {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+.ringlab__stage {
+  position: relative;
+  overflow: hidden;
+  background: #07080c;
+  border-radius: var(--radius-ui);
+}
+.ringlab__canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  touch-action: none; /* dragging moves the galaxy: stop the page scrolling under the finger */
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ringlab__hint {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: var(--space-5) var(--space-4) var(--space-2);
+  background: linear-gradient(to top, rgb(0 0 0 / 0.65), transparent);
+  color: #e9e6df;
+  font-size: var(--step--1);
+  text-align: center;
+  pointer-events: none;
+}
+.ringlab__outcome {
+  margin: 0;
+  min-height: 3.2em;
+  max-width: 60ch;
+}
+.doc__note {
+  margin-top: var(--space-5);
+  color: var(--muted);
+  font-size: var(--step--1);
+  max-width: 60ch;
+}
