@@ -15,7 +15,8 @@ play in a sandbox where a real-time gravitational-lensing shader bends light aro
 - Spaghettification, real black holes (Sgr A*, M87*), Hawking radiation, and common myths
 - A free **sandbox** with mass, distance and camera controls
 
-Available in **English and 日本語**, in **light and dark** mode.
+Available in **English and 日本語**, in **light and dark** mode, and built for **phone, tablet and
+desktop** with touch controls (drag to orbit, pinch to zoom).
 
 ## Tech
 React · TypeScript · Vite · Three.js / React Three Fiber · GLSL · GSAP · react-i18next · GitHub Pages
