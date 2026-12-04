@@ -492,6 +492,10 @@
       "ring": {
         "title": "Einstein ring",
         "text": "Line a distant galaxy up behind a heavy lens and watch its light bend into arcs and a full ring."
+      },
+      "merger": {
+        "title": "Two black holes merge",
+        "text": "Press play to hear the chirp of two black holes spiralling together, like the one LIGO caught in 2015."
       }
     },
     "rays": {
@@ -557,6 +561,22 @@
         "far": "Far from the line-up: two images that are hardly bent or brightened. The lens barely matters here."
       },
       "note": "Sizes assume a lens 1 gigaparsec away and the galaxy at 2 gigaparsecs, using simple flat-space distances, so they are about right rather than survey-grade. Real Einstein rings are seen by the Hubble and Webb telescopes; most are made by galaxies or galaxy clusters, not by a single black hole."
+    },
+    "merger": {
+      "play": "Play the merger",
+      "replay": "Play again",
+      "stop": "Stop",
+      "high": "Higher pitch (×{{n}}) for phone speakers",
+      "slow": "Slow motion (×{{n}} slower, no sound)",
+      "scrub": "Time",
+      "ms": "{{n}} ms",
+      "stage": {
+        "inspiral": "The two black holes circle each other, getting closer. The pitch is already rising: about {{f}} Hz now.",
+        "plunge": "They are close and orbit faster and faster. The sound climbs quickly: about {{f}} Hz.",
+        "merger": "The two horizons touch and become one black hole. This is the loudest moment, at about {{f}} Hz.",
+        "ring": "The new, single black hole rings like a struck bell and settles down within a few thousandths of a second."
+      },
+      "note": "The signal is modelled on GW150914, detected by LIGO on 14 September 2015: black holes of about 36 and 29 Suns whose wave swept from 35 to 250 hertz in roughly a fifth of a second, about 410 megaparsecs away. The sound is built from the standard chirp formula and the picture is a simplified sketch, not a simulation. Only the real pitch is physical: ‘higher pitch’ multiplies every frequency by 4 so phone speakers can play it, and you can turn it off."
     }
   }
 }

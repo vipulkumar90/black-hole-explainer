@@ -12,6 +12,7 @@ import './LabPage.css'
 const CARDS = [
   { id: 'rays', to: '/lab/rays' },
   { id: 'ring', to: '/lab/ring' },
+  { id: 'merger', to: '/lab/merger' },
 ] as const
 
 export function LabPage() {

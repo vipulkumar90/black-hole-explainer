@@ -138,7 +138,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 // ---- lab: Einstein ring
 {
   const p = await newPage({ device: devices['Pixel 7'] })
-  await p.goto(BASE + '#/lab/ring', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/ring', '#/lab/merger', { waitUntil: 'networkidle' })
   await p.locator('#ring-x').fill('0')
   await p.locator('#ring-y').fill('0')
   check('ring: lined up says full ring', /full ring/.test(await text(p, '.ringlab__outcome')))
@@ -154,10 +154,43 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   check('ring: the picture has lit pixels', (await lit()) > 20)
 }
 
+// ---- lab: merger (sound is stubbed: we check that a buffer of the right length is started only when Play is pressed)
+{
+  const ctx = await browser.newContext({ ...devices['Pixel 7'] })
+  await ctx.addInitScript(() => {
+    window.__starts = 0
+    const Orig = window.AudioContext
+    window.AudioContext = class extends Orig {
+      createBufferSource() {
+        const s = super.createBufferSource()
+        const st = s.start.bind(s)
+        s.start = (...a) => (window.__starts++, st(...a))
+        return s
+      }
+    }
+  })
+  const p = await ctx.newPage()
+  p.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  await p.goto(BASE + '#/lab/merger', { waitUntil: 'networkidle' })
+  await p.waitForTimeout(500)
+  check('merger: no sound before Play', (await p.evaluate(() => window.__starts)) === 0)
+  await p.locator('.mergerlab__controls .btn').click()
+  await p.waitForTimeout(600)
+  check(
+    'merger: Play starts exactly one sound and ends on "Play again"',
+    (await p.evaluate(() => window.__starts)) === 1 && /again/.test(await text(p, '.mergerlab__controls .btn')),
+  )
+  await p.locator('#merger-time').fill('230')
+  check(
+    'merger: scrubbing past the merger describes the ringdown',
+    /struck bell|rings/.test(await text(p, '.mergerlab__caption')),
+  )
+}
+
 // ---- Japanese pages render and do not overflow
 {
   const p = await newPage({ device: devices['iPhone 15'], lang: 'ja' })
-  for (const route of ['', '#/sandbox', '#/lab', '#/lab/rays', '#/lab/ring', '#/quiz', '#/sources']) {
+  for (const route of ['', '#/sandbox', '#/lab', '#/lab/rays', '#/lab/ring', '#/lab/merger', '#/quiz', '#/sources']) {
     await p.goto(BASE + route, { waitUntil: 'networkidle' })
     check(
       `ja ${route || '#/'}: no overflow`,

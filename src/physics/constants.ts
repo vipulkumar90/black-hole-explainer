@@ -25,3 +25,6 @@ export const YEAR = 365.25 * 24 * 3600
 export const PARSEC = 3.085_677_581_491_367e16
 /** Arcseconds per radian */
 export const ARCSEC_PER_RAD = (180 * 3600) / Math.PI
+
+/** G·M☉/c³ [s]: the Sun's mass as a time (4.925 μs), the natural unit for gravitational-wave chirps */
+export const SUN_TIME = (G * M_SUN) / C ** 3

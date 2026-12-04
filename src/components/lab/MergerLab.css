@@ -1,0 +1,40 @@
+/* Merger lab. The picture is a dark plate in both themes. */
+.mergerlab {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+.mergerlab__stage {
+  background: #07080c;
+  border-radius: var(--radius-ui);
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+}
+.mergerlab__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mergerlab__caption {
+  margin: 0;
+  min-height: 3.2em;
+  max-width: 60ch;
+}
+.mergerlab__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+.mergerlab__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font-size: var(--step--1);
+}
+.mergerlab__check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+}
