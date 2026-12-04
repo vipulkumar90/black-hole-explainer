@@ -12,6 +12,7 @@ import { CHAPTER_BODIES } from '../chapters'
 import { CHAPTERS, chapterDomId, scrollToChapter, sceneFor, type ChapterId } from '../content/chapters'
 import { StorySceneContext, type SceneOverride } from '../content/storyScene'
 import { useMediaQuery } from '../hooks/useMediaQuery'
+import { usePeekLayout } from '../hooks/usePeekLayout'
 import { PLATE_BREAKPOINT } from '../scene/view'
 import './StoryPage.css'
 
@@ -22,6 +23,10 @@ import './StoryPage.css'
 export function StoryPage({ active }: { active: ChapterId | null }) {
   const { t } = useTranslation()
   const plate = useMediaQuery(`(min-width: ${PLATE_BREAKPOINT}px)`)
+  // Phone, reading a chapter: the hole stays visible in a strip above the text. (A landscape phone is too short for
+  // a strip: there the text covers the scene and drawing pauses.)
+  const peekLayout = usePeekLayout()
+  const peek = peekLayout && active !== null
 
   // Arriving from another page with a chapter in mind (the chapter menu on /sandbox, /quiz, ...): the sections
   // exist by the time this effect runs, so scroll straight to it.
@@ -57,13 +62,14 @@ export function StoryPage({ active }: { active: ChapterId | null }) {
 
   return (
     <>
-      {/* On phones the text column fully covers the pinned scene once a chapter is active: stop drawing it. */}
+      {/* Phones: the hole sits in the peek strip while reading (see SceneBackdrop). */}
       <SceneBackdrop
         showCallouts={active === null}
         orbit={scene.orbit}
         gravity={scene.gravity}
         doppler={scene.doppler}
-        paused={!plate && active !== null}
+        peek={peek}
+        paused={!plate && !peekLayout && active !== null}
       />
       <div className="story-page-bg" aria-hidden="true" />
       <ChapterRail active={active} />

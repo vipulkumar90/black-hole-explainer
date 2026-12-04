@@ -36,4 +36,13 @@ describe('computeView', () => {
     const v = computeView(1280, 800, 'story')
     expect(project(v, 0, 0)).toEqual({ x: v.cx, y: v.cy })
   })
+
+  it('peek strip: hole centred below the top bar, same scale as the hero on a phone', () => {
+    const hero = computeView(390, 844, 'story', false)
+    const peek = computeView(390, 267, 'story', false, 56) // 56px bar + a 211px window (25% of 844)
+    expect(peek.cx).toBe(195)
+    expect(peek.cy).toBeCloseTo(56 + (267 - 56) / 2)
+    expect(peek.unitsPerPx / hero.unitsPerPx).toBeLessThan(1.05) // at most ~5% smaller than the hero hole
+    expect(Number.isFinite(peek.tanHalf)).toBe(true)
+  })
 })

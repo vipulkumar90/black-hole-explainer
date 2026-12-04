@@ -19,6 +19,8 @@ import { DEFAULT_ORBIT } from './camera'
 export const PLATE_BREAKPOINT = 900 // ≥ this width: "plate and page" split
 
 /**
+ * `inset` (phones, while reading a chapter): the scene is only a short strip under the top bar, and `inset` is how many
+ * px of its top the bar covers. The hole is centred in what remains, at the same scale as the hero.
  * `wide` says whether the CSS "plate and page" layout is active. The story passes the media query result, because the
  * element's own width excludes a visible scrollbar and could disagree with the CSS breakpoint by ~15px.
  */
@@ -27,6 +29,7 @@ export function computeView(
   height: number,
   variant: SceneVariant,
   wide = width >= PLATE_BREAKPOINT,
+  inset?: number,
 ): View {
   const w = Math.max(1, width) // a 0px element (e.g. hidden) must not produce NaN / Infinity
   const h = Math.max(1, height)
@@ -35,6 +38,13 @@ export function computeView(
     cx = w / 2
     cy = h / 2
     plateW = w
+  } else if (inset !== undefined) {
+    const visible = Math.max(1, h - inset)
+    plateW = w
+    cx = w / 2
+    cy = inset + visible / 2
+    const unitsPerPx = Math.max(26 / (w * 0.94), 14 / (visible * 0.92))
+    return { cx, cy, unitsPerPx, tanHalf: (unitsPerPx * (h / 2)) / DEFAULT_ORBIT.dist }
   } else if (wide) {
     plateW = w * 0.6 // page column takes the right ~40%
     cx = plateW / 2 + w * 0.02

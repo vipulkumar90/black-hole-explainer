@@ -43,6 +43,8 @@ type Props = {
   doppler?: number
   /** Hold the render loop (e.g. while the page text fully covers the scene on a phone). */
   paused?: boolean
+  /** Story on a phone, reading a chapter: shrink to a strip under the top bar that stays above the scrolling text. */
+  peek?: boolean
 }
 
 export function SceneBackdrop({
@@ -52,6 +54,7 @@ export function SceneBackdrop({
   gravity = 1,
   doppler = 1,
   paused = false,
+  peek = false,
 }: Props) {
   const { t } = useTranslation()
   const wrap = useRef<HTMLDivElement>(null)
@@ -62,6 +65,8 @@ export function SceneBackdrop({
   const gravityRef = useRef(gravity)
   const dopplerRef = useRef(doppler)
   const pausedRef = useRef(paused)
+  const peekRef = useRef(peek)
+  const [shifted, setShifted] = useState(false) // true after the first peek change: from then on, fade between layouts
   const syncRef = useRef<() => void>(() => {})
   const [view, setView] = useState<View | null>(null)
   const [webgl, setWebgl] = useState(true)
@@ -86,6 +91,10 @@ export function SceneBackdrop({
     pausedRef.current = paused
     syncRef.current()
   }, [paused])
+  useEffect(() => {
+    if (peekRef.current !== peek) setShifted(true)
+    peekRef.current = peek
+  }, [peek])
 
   useEffect(() => {
     const el = wrap.current
@@ -112,6 +121,7 @@ export function SceneBackdrop({
         height,
         variant,
         variant === 'story' ? matchMedia(`(min-width: ${PLATE_BREAKPOINT}px)`).matches : undefined,
+        peekRef.current ? (document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0) : undefined,
       )
       renderer.setView(v, width, height)
       setView(v)
@@ -144,7 +154,11 @@ export function SceneBackdrop({
   const callouts = showCallouts && view && webgl && innerWidth >= CALLOUT_MIN_WIDTH
 
   return (
-    <div ref={wrap} className={`scene scene--${variant}`}>
+    <div
+      ref={wrap}
+      className={`scene scene--${variant} ${peek ? 'scene--peek' : ''} ${shifted ? 'scene--shift' : ''}`}
+      data-peek={peek}
+    >
       <canvas ref={canvas} className="scene__canvas" role="img" aria-label={t('scene.alt')} hidden={!webgl} />
       {!webgl && <FallbackHole />}
 

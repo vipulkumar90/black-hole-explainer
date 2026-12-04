@@ -105,3 +105,43 @@
   background: linear-gradient(90deg, transparent, #ffe2c4 22%, #ff7a2f 60%, #7a1d05 88%, transparent);
   filter: blur(2px);
 }
+
+/* ---------- Phone, reading a chapter: the hole stays visible in a strip above the scrolling text ---------- */
+:root {
+  /* the strip's height: the top bar (which covers its top) plus a window onto the hole */
+  --peek-h: calc(var(--safe-top) + var(--topbar-h) + clamp(150px, 25svh, 240px));
+}
+.scene--peek {
+  z-index: 3; /* above the story sections (1) so text slides underneath, below the top bar (20) */
+  height: var(--peek-h);
+  /* a soft lower edge instead of a hard cut */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  pointer-events: none; /* a swipe that starts on the strip still scrolls the page */
+}
+/* Chapter jumps (menu, CTA) land the heading below the strip, not under it */
+html:has(.scene--peek) {
+  scroll-padding-top: var(--peek-h);
+}
+/* The canvas is re-sized when the layout switches; fade it back in so the change reads as a move, not a glitch. */
+.scene--shift[data-peek='true'] {
+  animation: scene-settle-a 0.45s var(--ease-out);
+}
+.scene--shift[data-peek='false'] {
+  animation: scene-settle-b 0.45s var(--ease-out);
+}
+@keyframes scene-settle-a {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes scene-settle-b {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene--shift {
+    animation: none !important;
+  }
+}
