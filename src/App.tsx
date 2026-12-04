@@ -9,9 +9,10 @@
 
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { HashRouter, Route, Routes, useLocation } from 'react-router'
+import { HashRouter, Link, Route, Routes, useLocation } from 'react-router'
 import { TopBar } from './components/TopBar'
 import { useActiveChapter } from './hooks/useActiveChapter'
+import { QuizPage } from './pages/QuizPage'
 import { SandboxPage } from './pages/SandboxPage'
 import { StoryPage } from './pages/StoryPage'
 import './styles/layout.css'
@@ -37,12 +38,14 @@ function Shell() {
         <Routes>
           <Route path="/" element={<StoryPage active={active} />} />
           <Route path="/sandbox" element={<SandboxPage />} />
+          <Route path="/quiz" element={<QuizPage />} />
           <Route path="*" element={<StoryPage active={active} />} />
         </Routes>
       </main>
       {pathname !== '/sandbox' && (
         <footer className="footer">
           <span>{t('footer.madeBy')}</span>
+          <Link to="/quiz">{t('footer.quiz')}</Link>
           <a href="https://github.com/vipulkumar90/black-hole-explainer">{t('footer.source')}</a>
         </footer>
       )}

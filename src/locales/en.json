@@ -290,7 +290,8 @@
   },
   "footer": {
     "madeBy": "Built by Vipul Kumar",
-    "source": "Source on GitHub"
+    "source": "Source on GitHub",
+    "quiz": "Quiz"
   },
   "scene": {
     "alt": "A black hole rendered live: a dark shadow ringed by a thin bright circle, with a glowing disk of gas that appears to wrap over and under it.",
@@ -313,5 +314,107 @@
     "spaghettification": "The stretching of an object into a long, thin shape by extreme tidal forces.",
     "supermassive": "A black hole with millions to billions of times the Sun's mass, found at the centres of large galaxies.",
     "ligo": "Laser Interferometer Gravitational-wave Observatory: detectors in the USA that measure the tiny stretching of space caused by passing gravitational waves."
+  },
+  "quiz": {
+    "questions": {
+      "escape": {
+        "q": "About how fast must you travel to leave Earth for good?",
+        "options": {
+          "a": "About 300 m/s",
+          "b": "About 11 km/s",
+          "c": "About 300,000 km/s"
+        },
+        "explain": "Earth's escape velocity is about 11.2 km/s. A black hole is the case where the escape speed at the surface reaches the speed of light, about 300,000 km/s."
+      },
+      "formation": {
+        "q": "Which star is most likely to end its life as a black hole?",
+        "options": {
+          "a": "A star like our Sun",
+          "b": "A small, cool red dwarf",
+          "c": "A star many times heavier than the Sun"
+        },
+        "explain": "Light stars fade into white dwarfs, heavier ones leave neutron stars, and only the heaviest cores collapse for good. The exact cut-offs vary with a star's make-up, spin and companions."
+      },
+      "horizon": {
+        "q": "If the Sun were squeezed into a black hole, about how large would its event horizon radius be?",
+        "options": {
+          "a": "About 3 km",
+          "b": "About 300 km",
+          "c": "About 700,000 km, its size today"
+        },
+        "explain": "The Schwarzschild radius r = 2GM/c² comes to about 2.95 km for the Sun, small enough to fit inside a city. The Sun's real radius is about 700,000 km."
+      },
+      "lensing": {
+        "q": "Why can you see the far side of the glowing disk, bent up over the top of the hole?",
+        "options": {
+          "a": "The disk is partly transparent",
+          "b": "Gravity bends light from behind the hole around it, towards you",
+          "c": "The disk spins too fast to see properly"
+        },
+        "explain": "Light follows curved space, so light leaving the far side of the disk is bent around the black hole and reaches you from above and below."
+      },
+      "disk": {
+        "q": "Why does one side of the disk look brighter than the other?",
+        "options": {
+          "a": "It is closer to us",
+          "b": "Only one side of the disk is hot",
+          "c": "Gas moving towards us is beamed brighter and bluer (the Doppler effect)"
+        },
+        "explain": "The gas orbits at up to about half the speed of light. Gas heading towards us is boosted, and gas moving away looks dimmer and redder."
+      },
+      "time": {
+        "q": "To a far-away watcher, what happens to a clock hovering just above the horizon?",
+        "options": {
+          "a": "It ticks more and more slowly, almost freezing",
+          "b": "It ticks at the normal rate",
+          "c": "It runs faster"
+        },
+        "explain": "The clock rate is √(1 − r_s/r) of the far-away rate, which falls towards zero at the horizon."
+      },
+      "falling": {
+        "q": "Why could you cross the horizon of a supermassive black hole without being torn apart?",
+        "options": {
+          "a": "The horizon is a soft surface",
+          "b": "It is so large that gravity hardly differs between your head and your feet",
+          "c": "Supermassive black holes have no gravity near them"
+        },
+        "explain": "At the horizon of Sagittarius A* the head-to-foot difference is only about 0.0001 g. For a 10-Sun black hole it is about 19 million g."
+      },
+      "hawking": {
+        "q": "How does the Hawking temperature of a Sun-mass black hole compare with the 2.7 K afterglow of the Big Bang that fills space?",
+        "options": {
+          "a": "It is hotter",
+          "b": "It is about the same",
+          "c": "It is far colder, about 60 billionths of a kelvin"
+        },
+        "explain": "So it absorbs more than it gives off, and would take around 10⁶⁷ years to evaporate, far longer than the universe has existed."
+      },
+      "vacuum": {
+        "q": "If the Sun were replaced by a black hole of the same mass, what would happen to Earth's orbit?",
+        "options": {
+          "a": "It would stay the same",
+          "b": "Earth would be pulled in",
+          "c": "Earth would fly away"
+        },
+        "explain": "Far from the horizon, gravity depends only on mass and distance. Earth would keep orbiting as before, though without sunlight."
+      }
+    },
+    "title": "Quiz",
+    "progress": "Question {{n}} of {{total}}",
+    "correct": "Correct.",
+    "incorrect": "Not quite.",
+    "next": "Next question",
+    "finish": "See my score",
+    "resultTitle": "You scored {{n}} out of {{total}}",
+    "band": {
+      "perfect": "A perfect score. You can explain black holes to a friend now.",
+      "good": "Solid. A few ideas are worth another look.",
+      "start": "A good start. The chapters are short, so try the story again and then retake the quiz."
+    },
+    "missed": "The ones to revisit",
+    "answer": "Answer:",
+    "again": "Try again",
+    "backToStory": "Back to the story",
+    "cta": "Test yourself with a short quiz"
   }
 }

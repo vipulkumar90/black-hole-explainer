@@ -4,6 +4,7 @@
  */
 
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { ChapterBody } from '../components/Glossary'
 import '../components/widgets/widgets.css'
 
@@ -26,6 +27,9 @@ export function Myths() {
             </p>
           </details>
         ))}
+        <Link className="widget__link" to="/quiz">
+          {t('quiz.cta')}
+        </Link>
       </div>
     </>
   )
