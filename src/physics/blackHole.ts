@@ -66,6 +66,10 @@ export function evaporationTime(mass: number): number {
   return (5120 * Math.PI * G ** 2 * mass ** 3) / (HBAR * C ** 4)
 }
 
+/** Simplified initial-mass cut-offs [M☉] between the three endings (see remnantForStar). */
+export const WHITE_DWARF_MAX = 8
+export const NEUTRON_STAR_MAX = 25
+
 export type Remnant = 'white-dwarf' | 'neutron-star' | 'black-hole'
 
 /**
@@ -75,8 +79,8 @@ export type Remnant = 'white-dwarf' | 'neutron-star' | 'black-hole'
  */
 export function remnantForStar(initialSolarMasses: number): Remnant {
   assertPositive('initialSolarMasses', initialSolarMasses)
-  if (initialSolarMasses < 8) return 'white-dwarf'
-  if (initialSolarMasses < 25) return 'neutron-star'
+  if (initialSolarMasses < WHITE_DWARF_MAX) return 'white-dwarf'
+  if (initialSolarMasses < NEUTRON_STAR_MAX) return 'neutron-star'
   return 'black-hole'
 }
 

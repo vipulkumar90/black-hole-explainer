@@ -111,7 +111,9 @@ export function SandboxPage() {
           <div>
             <dt>{t('sandbox.angle')}</dt>
             <dd className="tabular">
-              {deg === 0 ? t('sandbox.angleLevel') : t(deg > 0 ? 'sandbox.angleAbove' : 'sandbox.angleBelow', { n: Math.abs(deg) })}
+              {deg === 0
+                ? t('sandbox.angleLevel')
+                : t(deg > 0 ? 'sandbox.angleAbove' : 'sandbox.angleBelow', { n: Math.abs(deg) })}
             </dd>
           </div>
         </dl>

@@ -17,7 +17,8 @@ export function ChapterSheet({ active }: { active: ChapterId | null }) {
   const onStory = useLocation().pathname === '/'
   const goTo = (id: ChapterId) => {
     close()
-    if (onStory) requestAnimationFrame(() => scrollToChapter(id)) // let the dialog release scroll first
+    if (onStory)
+      requestAnimationFrame(() => scrollToChapter(id)) // let the dialog release scroll first
     else {
       navigate('/')
       setTimeout(() => scrollToChapter(id), 50) // story sections mount after navigation
@@ -56,11 +57,7 @@ export function ChapterSheet({ active }: { active: ChapterId | null }) {
         <ol className="chapter-sheet__list">
           {CHAPTERS.map((id, i) => (
             <li key={id}>
-              <button
-                type="button"
-                aria-current={active === id ? 'step' : undefined}
-                onClick={() => goTo(id)}
-              >
+              <button type="button" aria-current={active === id ? 'step' : undefined} onClick={() => goTo(id)}>
                 <span className="tabular">{String(i + 1).padStart(2, '0')}</span>
                 {t(`chapters.${id}.title`)}
               </button>

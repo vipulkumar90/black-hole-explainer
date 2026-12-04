@@ -19,8 +19,17 @@ in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`
 
 const UNIFORMS = [
-  'uResolution', 'uCenter', 'uTanHalf', 'uTime', 'uDist', 'uElev', 'uAzim',
-  'uGravity', 'uSteps', 'uGrain', 'uPixelAngle',
+  'uResolution',
+  'uCenter',
+  'uTanHalf',
+  'uTime',
+  'uDist',
+  'uElev',
+  'uAzim',
+  'uGravity',
+  'uSteps',
+  'uGrain',
+  'uPixelAngle',
 ] as const
 
 type Options = {

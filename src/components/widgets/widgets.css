@@ -106,3 +106,27 @@
   line-height: 1.5;
   max-width: 44ch;
 }
+
+/* ---------- Zones: a strip split into labelled ranges, the current one highlighted ---------- */
+.zones {
+  display: flex;
+  gap: 2px;
+  margin-top: calc(var(--space-2) * -1);
+}
+.zones__seg {
+  flex-basis: 0;
+  min-width: 0;
+  padding: var(--space-2) var(--space-1);
+  border-top: 3px solid var(--hairline);
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.25;
+  text-align: center;
+  transition:
+    border-color var(--dur-panel) var(--ease-out),
+    color var(--dur-panel) var(--ease-out);
+}
+.zones__seg.is-active {
+  border-top-color: var(--accent);
+  color: var(--text);
+}

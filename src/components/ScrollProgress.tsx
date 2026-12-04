@@ -35,7 +35,13 @@ export function ScrollProgress() {
   }, [])
 
   return (
-    <div className="scroll-progress" role="progressbar" aria-label={t('nav.progress')} aria-valuemin={0} aria-valuemax={100}>
+    <div
+      className="scroll-progress"
+      role="progressbar"
+      aria-label={t('nav.progress')}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <div ref={bar} className="scroll-progress__bar" />
     </div>
   )

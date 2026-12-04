@@ -60,7 +60,29 @@
     },
     "formation": {
       "title": "How they’re born",
-      "teaser": "A giant star burns out and its core collapses. Its mass decides what’s left: a white dwarf, a neutron star, or a black hole."
+      "teaser": "A giant star burns out and its core collapses. Its mass decides what’s left: a white dwarf, a neutron star, or a black hole.",
+      "body": "A star holds itself up by a balance: gravity pulls in, and the heat of fusion in its core pushes out. When the fuel runs low, the balance breaks. What is left depends mostly on how heavy the star began. Light stars fade into white dwarfs, heavier ones leave neutron stars, and the heaviest cores collapse for good. The cut-offs below are rough: they shift with a star's make-up, spin and companions.",
+      "widget": {
+        "mass": "Star's starting mass",
+        "leaves": "Leaves behind",
+        "remnants": {
+          "white-dwarf": {
+            "name": "White dwarf",
+            "desc": "A star like our Sun puffs off its outer layers and leaves a hot core about the size of Earth, which slowly cools for billions of years.",
+            "zone": "White dwarf"
+          },
+          "neutron-star": {
+            "name": "Neutron star",
+            "desc": "The core collapses, then rebounds in a supernova. What remains is a ball of neutrons about as wide as a city.",
+            "zone": "Neutron star"
+          },
+          "black-hole": {
+            "name": "Black hole",
+            "desc": "Nothing can hold the core up. It collapses past its own event horizon, and a black hole is born.",
+            "zone": "Black hole"
+          }
+        }
+      }
     },
     "horizon": {
       "title": "The event horizon",

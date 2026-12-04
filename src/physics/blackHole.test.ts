@@ -25,7 +25,8 @@ const expectRel = (actual: number, expected: number, tol = 1e-3) =>
 describe('schwarzschildRadius', () => {
   it('Sun ≈ 2.953 km', () => expectRel(schwarzschildRadius(M_SUN), 2953.25))
   it('Earth ≈ 8.87 mm', () => expectRel(schwarzschildRadius(M_EARTH), 8.87e-3, 2e-3))
-  it('scales linearly with mass', () => expectRel(schwarzschildRadius(10 * M_SUN), 10 * schwarzschildRadius(M_SUN), 1e-12))
+  it('scales linearly with mass', () =>
+    expectRel(schwarzschildRadius(10 * M_SUN), 10 * schwarzschildRadius(M_SUN), 1e-12))
   it('rejects non-positive mass', () => {
     expect(() => schwarzschildRadius(0)).toThrow(RangeError)
     expect(() => schwarzschildRadius(-1)).toThrow(RangeError)
@@ -62,7 +63,8 @@ describe('timeDilationFactor', () => {
 
 describe('farAwayTime', () => {
   const rs = schwarzschildRadius(M_SUN)
-  it('1 hour at r = 2 r_s is √2 hours far away', () => expectRel(farAwayTime(3600, M_SUN, 2 * rs), 3600 * Math.SQRT2, 1e-12))
+  it('1 hour at r = 2 r_s is √2 hours far away', () =>
+    expectRel(farAwayTime(3600, M_SUN, 2 * rs), 3600 * Math.SQRT2, 1e-12))
   it('is Infinity at the horizon', () => expect(farAwayTime(3600, M_SUN, rs)).toBe(Infinity))
 })
 

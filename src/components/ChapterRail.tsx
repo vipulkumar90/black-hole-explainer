@@ -15,11 +15,7 @@ export function ChapterRail({ active }: { active: ChapterId | null }) {
       <ol>
         {CHAPTERS.map((id, i) => (
           <li key={id}>
-            <button
-              type="button"
-              aria-current={active === id ? 'step' : undefined}
-              onClick={() => scrollToChapter(id)}
-            >
+            <button type="button" aria-current={active === id ? 'step' : undefined} onClick={() => scrollToChapter(id)}>
               <span className="chapter-rail__num tabular">{String(i + 1).padStart(2, '0')}</span>
               <span className="chapter-rail__label">{t(`chapters.${id}.title`)}</span>
             </button>

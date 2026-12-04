@@ -124,12 +124,7 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit =
               <g key={c.key}>
                 <circle cx={a.x} cy={a.y} r="2.5" />
                 <polyline points={`${a.x},${a.y} ${l.x},${l.y} ${l.x + (left ? -18 : 18)},${l.y}`} />
-                <foreignObject
-                  x={left ? l.x - 18 - 156 : l.x + 18 + 6}
-                  y={l.y - 14}
-                  width="150"
-                  height="64"
-                >
+                <foreignObject x={left ? l.x - 18 - 156 : l.x + 18 + 6} y={l.y - 14} width="150" height="64">
                   <p className={`scene__callout ${left ? 'is-left' : ''}`}>{t(`scene.callouts.${c.key}`)}</p>
                 </foreignObject>
               </g>
