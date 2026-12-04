@@ -35,6 +35,7 @@ const newPage = async (opts = {}) => {
     opts.lang === 'ja' ? 'ja' : 'en',
   )
   const page = await ctx.newPage()
+  page.setDefaultTimeout(180000) // software GL (no real GPU) draws the new native-size post-processed frames slowly
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text()))
   return page
@@ -224,8 +225,9 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   await p.waitForTimeout(1500)
   await p.locator('.photo select').selectOption('square')
   const [dl] = await Promise.all([
-    p.waitForEvent('download', { timeout: 90000 }),
-    p.locator('.photo .sandbox__reset').click(),
+    p.waitForEvent('download', { timeout: 240000 }), // software GL can need minutes for a 1080 px frame
+    // click inside the page: Playwright's own click waits on a page that is busy drawing and times out after 30 s
+    p.locator('.photo .sandbox__reset').evaluate((el) => el.click(), undefined, { timeout: 240000 }),
   ])
   const stream = await dl.createReadStream()
   const chunks = []
@@ -242,6 +244,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 // ---- sandbox: picture quality + look controls (labels EN/JA, persist across reload, toggling is error-free)
 for (const lang of ['en', 'ja']) {
   const p = await newPage({ lang })
+  p.setDefaultTimeout(240000) // High quality at native size can block a software-GL page for a long time
   await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
   const before = errors.length
   const labels = lang === 'en' ? ['Picture quality', 'High', 'Cinematic'] : ['画質', '高画質', 'シネマ風']

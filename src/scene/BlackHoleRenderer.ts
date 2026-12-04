@@ -24,6 +24,8 @@ import { computeView, type View } from './view'
 /** localStorage key: how many pixels per frame this device kept up with last time (see adapt). */
 const SPEED_KEY = 'bhx-render-px'
 const MIN_SCALE = 0.5
+/** A refinement frame slower than this (ms) counts as too slow for high quality on this device. */
+const REFINE_SLOW_MS = 250
 const readSpeed = () => {
   try {
     const n = Number(localStorage.getItem(SPEED_KEY))
@@ -134,6 +136,8 @@ export class BlackHoleRenderer {
   private cinema = 0
   private lastMoveAt = 0 // last time anything on screen changed (camera, sliders, size); high quality waits REST_MS after it
   private accumOn = false // high quality is refining a resting picture
+  private refineSlow = 0 // consecutive refinement frames that took too long
+  private refineOff = false // this device cannot refine in real time: stay at the normal picture (until quality is set again)
   private accumN = 0 // frames blended into the running picture since it last changed
 
   /** Returns null when WebGL2 is unavailable or the shader fails, so the caller can show the static fallback. */
@@ -247,11 +251,12 @@ export class BlackHoleRenderer {
 
   /**
    * Post-processing is on for the live scene (except reduced motion, whose still pictures stay exactly as they were
-   * unless Cinema is raised) and for saved pictures only in high quality.
+   * unless Cinema is raised) and for saved pictures too, so a photo has the same bloom as the screen (the 4-pass
+   * supersampling is separately gated on high quality in `draw`).
    */
   private usePost(): boolean {
     if (!this.post) return false
-    if (this.opts.exact) return this.quality === 'high'
+    if (this.opts.exact) return this.cinema > 0 || this.quality === 'high'
     return !(this.opts.reducedMotion && this.cinema === 0)
   }
 
@@ -295,6 +300,10 @@ export class BlackHoleRenderer {
 
   /** 'auto' (default) or 'high': native resolution plus 2x2 supersampling once the camera has rested a moment. */
   setQuality(q: Quality) {
+    if (q !== this.quality) {
+      this.refineOff = false // choosing again is a fresh try
+      this.refineSlow = 0
+    }
     this.quality = q
     this.touch()
     if (this.view) this.resize()
@@ -638,8 +647,14 @@ export class BlackHoleRenderer {
       this.blobN > 0
     if (moving) this.touch()
     const wasAccum = this.accumOn
+    // A native-resolution frame on a weak GPU can take seconds and freeze the whole page. If two refinement frames in a
+    // row are slower than REFINE_SLOW_MS, give up refining here (the normal picture stays) rather than lock the page.
+    if (wasAccum && dtMs > REFINE_SLOW_MS) {
+      if (++this.refineSlow >= 2) this.refineOff = true
+    } else if (wasAccum) this.refineSlow = 0
     this.accumOn =
       this.quality === 'high' &&
+      !this.refineOff &&
       !this.opts.reducedMotion &&
       !this.opts.exact &&
       this.usePost() &&
@@ -679,7 +694,7 @@ export class BlackHoleRenderer {
     const before = this.scale
     const px = this.rw * this.rh // pixels the scene was actually traced at
     if (avg > this.frameBudget * 1.45) {
-      this.scale = Math.max(MIN_SCALE, this.scale * 0.82)
+      this.scale = Math.min(this.maxScale, Math.max(MIN_SCALE, this.scale * 0.82)) // never above the ceiling
       this.sustained = px * 0.82
     } else if (avg < this.frameBudget * 1.11) {
       this.scale = Math.min(this.maxScale, this.scale * 1.1)

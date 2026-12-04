@@ -209,7 +209,7 @@ export function SandboxPage() {
           <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
             {t('sandbox.reset')}
           </button>
-          <RenderPrefs quality={quality} look={look} onQuality={setQuality} onLook={setLook} />
+          {hasGl && <RenderPrefs quality={quality} look={look} onQuality={setQuality} onLook={setLook} />}
           {hasGl && <PhotoMode scene={scene} />}
           <SoftSoundToggle on={hum} onChange={setHum} />
           {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}

@@ -114,7 +114,7 @@ float streakField(float r, float theta, float fp) {
     float rot = 2.4 * fi;
     vec2 q = A * vec2(cs.x * cos(rot) - cs.y * sin(rot), cs.x * sin(rot) + cs.y * cos(rot));
     float w = 0.55 / (1.0 + 1.6 * fi * fi);
-    float vis = 1.0 - smoothstep(0.35, 1.2, fp * K);
+    float vis = (1.0 - smoothstep(0.3, 1.0, fp * K)) * (1.0 - smoothstep(0.3, 1.0, fp * A / r));
     s += w * mix(0.5, vnoise3(vec3(q, r * K + 13.7 * fi)), vis);
     wsum += w;
   }
@@ -123,7 +123,7 @@ float streakField(float r, float theta, float fp) {
 
 // Emission + opacity where a ray crosses the disk plane at point p, travelling along rayDir.
 // fp = footprint of one pixel on the disk (r_s), used to fade fine detail.
-vec4 diskSample(vec3 p, vec3 rayDir, float fp) {
+vec4 diskSample(vec3 p, vec3 rayDir, float fp, float lens) {
   float r = length(p.xz);
   if (r < DISK_IN || r > DISK_OUT) return vec4(0.0);
 
@@ -156,9 +156,10 @@ vec4 diskSample(vec3 p, vec3 rayDir, float fp) {
     // white-hot over most of the disk, warm orange only at the outer rim; brightness falls off faster outward
     float tf = pow(DISK_IN / r, 1.15);
     vec3 hot = mix(vec3(1.0, 0.93, 0.8), vec3(1.0, 0.5, 0.16), smoothstep(5.0, 12.0, r));
-    vec3 cine = hot * pow(shift, 2.0) * tf * streaks * edge * 2.0;
+    vec3 cine = hot * pow(shift, 2.0) * tf * streaks * edge * 1.25;
+    cine *= 1.0 - lens * smoothstep(3.5, 7.0, r);   // film look: the lensed halo is a thin bright arc, not a wide wash
     col = mix(col, cine, uCinema);
-    alpha = mix(alpha, clamp(edge * (0.4 + 0.5 * tf) * streaks, 0.0, 0.92), uCinema);
+    alpha = mix(alpha, clamp(edge * (0.4 + 0.5 * tf) * streaks, 0.0, 0.92) * (1.0 - lens * smoothstep(3.5, 7.0, r)), uCinema);
   }
   return vec4(col, alpha);
 }
@@ -251,9 +252,12 @@ vec3 trace(vec2 frag, float pxB) {
     if (prev.y * pos.y < 0.0) {
       vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
       vec3 vn = normalize(vel);
-      float fp = uPixelAngle * path / max(abs(vn.y), 0.1) * (1.0 + 5.0 * crossings);
+      float bend = acos(clamp(dot(dir, vn), -1.0, 1.0));   // total deflection: strongly bent images are minified
+      float fp = uPixelAngle * path / max(abs(vn.y), 0.1) * (1.0 + 5.0 * crossings) * (1.0 + 3.0 * bend * bend);
       crossings += 1.0;
-      vec4 d = diskSample(hit, vn, fp);
+      vec4 d = diskSample(hit, vn, fp, smoothstep(0.7, 1.5, bend));
+      // 3rd and later images pile up into a hairline at the shadow edge: fade them in over a few pixels
+      if (crossings > 2.5) d *= smoothstep(0.5, 3.0, (sqrt(h2) - shadowB()) / max(pxB, 1e-4));
       col += trans * d.rgb * uDiskGain * d.a;
       trans *= 1.0 - d.a;
       if (trans < 0.02) break;
@@ -279,7 +283,7 @@ vec3 trace(vec2 frag, float pxB) {
   vec3 ringTint = mix(vec3(1.0, 0.8, 0.58), vec3(1.0, 0.95, 0.88), uCinema);
   col += trans * cov * ringTint * ring * side * 1.35;
   // A faint glow hugging the shadow edge (light scattered in the eye and the lens, which a real photo shows).
-  col += trans * cov * vec3(1.0, 0.62, 0.34) * 0.07 * exp(-max(b - bRing, 0.0) * 1.2) * side;
+  col += trans * cov * vec3(1.0, 0.62, 0.34) * mix(0.07, 0.025, uCinema) * exp(-max(b - bRing, 0.0) * 1.2) * side;
   if (!captured) col += trans * cov * sky(normalize(vel));
   return col;
 }
@@ -301,7 +305,7 @@ void main() {
     col = trace(gl_FragCoord.xy, pxB);
   }
 
-  col = aces(col * 1.1);
+  col = aces(col * mix(1.1, 0.9, uCinema));
   col = pow(col, vec3(1.0 / 2.2));
 
   // film grain (animated, luminance-weighted so blacks stay black-ish)

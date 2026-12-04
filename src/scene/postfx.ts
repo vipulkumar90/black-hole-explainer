@@ -154,6 +154,10 @@ export class PostFX {
   private build(frag: string, names: string[]): Prog {
     const gl = this.gl
     const p = gl.createProgram()!
+    const fail = (msg: string | null, fallback: string): never => {
+      gl.deleteProgram(p) // do not leak the half-built program when a broken driver rejects a shader
+      throw new Error(msg || fallback)
+    }
     for (const [type, src] of [
       [gl.VERTEX_SHADER, VERT],
       [gl.FRAGMENT_SHADER, frag],
@@ -161,12 +165,16 @@ export class PostFX {
       const s = gl.createShader(type)!
       gl.shaderSource(s, src)
       gl.compileShader(s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'post shader failed')
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(s)
+        gl.deleteShader(s)
+        fail(log, 'post shader failed')
+      }
       gl.attachShader(p, s)
       gl.deleteShader(s) // the program keeps it
     }
     gl.linkProgram(p)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'post link failed')
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(p), 'post link failed')
     const u: Prog['u'] = {}
     for (const n of names) u[n] = gl.getUniformLocation(p, n)
     return { p, u }
