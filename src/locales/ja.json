@@ -90,7 +90,8 @@
     "angleLevel": "円盤と同じ高さ",
     "angleAbove": "円盤の{{n}}°上",
     "angleBelow": "円盤の{{n}}°下",
-    "reset": "視点をリセット"
+    "reset": "視点をリセット",
+    "keys": "キーボード：Tab キーかクリックで表示を選んでから、矢印キーで回転、+ と − で拡大縮小、0 でリセット。"
   },
   "footer": {
     "madeBy": "制作：Vipul Kumar",

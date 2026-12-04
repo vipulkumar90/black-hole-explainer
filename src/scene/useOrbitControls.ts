@@ -13,8 +13,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { DEFAULT_ORBIT, clampOrbit, orbitFromDrag, zoomBy, type Orbit } from './camera'
 
-const DOUBLE_TAP_MS = 300
-const DOUBLE_TAP_PX = 24
+const DOUBLE_TAP_MS = 300 // max gap between two taps
+const TAP_MS = 250 // a press longer than this is a hold or a drag, not a tap
+const TAP_PX = 10 // a press that moves further than this is a drag, not a tap
+const DOUBLE_TAP_PX = 24 // the two taps must land this close together
 const KEY_ROTATE = 0.08 // rad per arrow press
 const KEY_ZOOM = 0.88
 
@@ -26,6 +28,8 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
   // Pointer bookkeeping lives in refs: it changes on every move and must not trigger renders by itself.
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const pinchDist = useRef(0)
+  const pinched = useRef(false) // after a pinch, ignore the leftover finger until all fingers lift
+  const press = useRef({ t: 0, x: 0, y: 0 })
   const lastTap = useRef({ t: 0, x: 0, y: 0 })
 
   useEffect(() => {
@@ -34,17 +38,13 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
     const touched = () => setInteracted(true)
 
     const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return // left button only
       el.setPointerCapture(e.pointerId)
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      if (pointers.current.size === 2) pinchDist.current = spread(pointers.current)
-
-      // double-tap / double-click detection (one pointer only)
-      if (pointers.current.size === 1) {
-        const lt = lastTap.current
-        if (e.timeStamp - lt.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < DOUBLE_TAP_PX) {
-          reset()
-          lastTap.current = { t: 0, x: 0, y: 0 }
-        } else lastTap.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
+      if (pointers.current.size === 1) press.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
+      if (pointers.current.size === 2) {
+        pinchDist.current = spread(pointers.current)
+        pinched.current = true
       }
       touched()
     }
@@ -56,7 +56,7 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
       pointers.current.set(e.pointerId, next)
 
       if (pointers.current.size === 1) {
-        setOrbit((o) => orbitFromDrag(o, next.x - prev.x, next.y - prev.y))
+        if (!pinched.current) setOrbit((o) => orbitFromDrag(o, next.x - prev.x, next.y - prev.y))
       } else if (pointers.current.size === 2) {
         const d = spread(pointers.current)
         if (pinchDist.current > 0 && d > 0) {
@@ -68,11 +68,26 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
     }
 
     const onUp = (e: PointerEvent) => {
-      pointers.current.delete(e.pointerId)
+      if (!pointers.current.delete(e.pointerId)) return
       if (pointers.current.size < 2) pinchDist.current = 0
+      if (pointers.current.size > 0) return
+      const wasPinch = pinched.current
+      pinched.current = false
+      if (wasPinch || e.type === 'pointercancel') return
+
+      // Double-tap / double-click: two short, still presses close together. A quick drag is not a tap.
+      const p = press.current
+      const isTap = e.timeStamp - p.t < TAP_MS && Math.hypot(e.clientX - p.x, e.clientY - p.y) < TAP_PX
+      if (!isTap) return
+      const lt = lastTap.current
+      if (e.timeStamp - lt.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < DOUBLE_TAP_PX) {
+        reset()
+        lastTap.current = { t: 0, x: 0, y: 0 }
+      } else lastTap.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
     }
 
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return // Ctrl+wheel (and trackpad pinch) stays browser zoom
       e.preventDefault() // zoom the black hole, not the page
       const lines = e.deltaMode === 1 ? 16 : 1 // Firefox reports lines
       setOrbit((o) => zoomBy(o, Math.exp(e.deltaY * lines * 0.0015)))
@@ -80,6 +95,8 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
     }
 
     const onKey = (e: KeyboardEvent) => {
+      // Leave browser shortcuts alone: Ctrl/Cmd +/−/0 (page zoom), Alt+← (back), etc.
+      if (e.ctrlKey || e.metaKey || e.altKey) return
       const step: Record<string, (o: Orbit) => Orbit> = {
         ArrowLeft: (o) => ({ ...o, az: o.az + KEY_ROTATE }),
         ArrowRight: (o) => ({ ...o, az: o.az - KEY_ROTATE }),

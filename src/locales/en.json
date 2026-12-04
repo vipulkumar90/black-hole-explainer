@@ -90,7 +90,8 @@
     "angleLevel": "level with the disk",
     "angleAbove": "{{n}}° above the disk",
     "angleBelow": "{{n}}° below the disk",
-    "reset": "Reset view"
+    "reset": "Reset view",
+    "keys": "Keyboard: select the view with Tab or a click, then use the arrow keys to orbit, + and − to zoom, and 0 to reset."
   },
   "footer": {
     "madeBy": "Built by Vipul Kumar",

@@ -14,15 +14,20 @@
   overflow: hidden;
   min-height: 0;
   background: #000;
+}
+/* The interactive layer (the h1 sits on top of it with pointer-events: none) */
+.sandbox__view {
+  position: absolute;
+  inset: 0;
   cursor: grab;
   touch-action: none; /* our own drag/pinch: stop the browser from scrolling or zooming the page */
   user-select: none;
   -webkit-user-select: none;
 }
-.sandbox__stage:active {
+.sandbox__view:active {
   cursor: grabbing;
 }
-.sandbox__stage:focus-visible {
+.sandbox__view:focus-visible {
   outline-offset: -3px;
 }
 .sandbox__title {
@@ -179,6 +184,10 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   transition:
     background-color var(--dur-ui) var(--ease-out),
     color var(--dur-ui) var(--ease-out);
+}
+.sandbox__keys {
+  color: var(--muted);
+  font-size: var(--step--1);
 }
 .sandbox__reset:hover {
   background: var(--text);

@@ -69,6 +69,7 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit =
     const renderer = BlackHoleRenderer.create(cv, {
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       coarsePointer: matchMedia('(pointer: coarse)').matches,
+      onFail: () => setWebgl(false),
     })
     if (!renderer) {
       setWebgl(false)

@@ -176,7 +176,7 @@ void main() {
     float b = sqrt(h2);
     float bRing = uGravity >= 0.6667 ? 2.598 * uGravity : inversesqrt(max(1.0 - uGravity, 1e-3));
     float rd = (b - bRing) / 0.06;
-    float ring = exp(-rd * rd) * smoothstep(0.55, 0.8, uGravity);
+    float ring = exp(-rd * rd) * smoothstep(0.6667, 0.75, uGravity);
     float side = 0.55 + 0.45 * (1.0 - smoothstep(-0.6, 0.6, uv.x / max(length(uv), 1e-4))); // Doppler: brighter where gas approaches
     col += trans * vec3(1.0, 0.8, 0.58) * ring * side * 1.35;
   }

@@ -23,6 +23,14 @@ function gravityNote(g: number): 'off' | 'weak' | 'ring' | 'real' {
   return 'real'
 }
 
+/** A finite number from the URL, or null if missing, empty or not a number (so `?g=` doesn't mean 0). */
+function param(params: URLSearchParams, key: string): number | null {
+  const raw = params.get(key)
+  if (raw === null || raw.trim() === '') return null
+  const v = Number(raw)
+  return Number.isFinite(v) ? v : null
+}
+
 export function SandboxPage() {
   const { t, i18n } = useTranslation()
   const stage = useRef<HTMLDivElement>(null)
@@ -31,12 +39,12 @@ export function SandboxPage() {
 
   // Optional starting values from the URL (used for screenshots); otherwise the story's view.
   const initial = useMemo<Orbit>(() => {
-    const n = (k: string, d: number) => (params.has(k) ? Number(params.get(k)) : d)
+    const n = (k: string, d: number) => param(params, k) ?? d
     return { az: n('az', DEFAULT_ORBIT.az), el: n('el', DEFAULT_ORBIT.el), dist: n('d', DEFAULT_ORBIT.dist) }
   }, [params])
   const [gravity, setGravity] = useState(() => {
-    const g = Number(params.get('g') ?? 1)
-    return Number.isFinite(g) ? Math.min(1, Math.max(0, g)) : 1
+    const g = param(params, 'g') ?? 1
+    return Math.min(1, Math.max(0, g))
   })
 
   const { orbit, reset, interacted } = useOrbitControls(stage, initial)
@@ -47,20 +55,22 @@ export function SandboxPage() {
 
   return (
     <div className="sandbox">
-      <div
-        ref={stage}
-        className="sandbox__stage"
-        tabIndex={0}
-        role="application"
-        aria-roledescription={t('sandbox.stageRole')}
-        aria-label={t('sandbox.stageLabel')}
-        aria-describedby={hintId}
-      >
-        <SceneBackdrop variant="sandbox" orbit={orbit} gravity={gravity} />
+      <div className="sandbox__stage">
+        <div
+          ref={stage}
+          className="sandbox__view"
+          tabIndex={0}
+          role="application"
+          aria-roledescription={t('sandbox.stageRole')}
+          aria-label={t('sandbox.stageLabel')}
+          aria-describedby={hintId}
+        >
+          <SceneBackdrop variant="sandbox" orbit={orbit} gravity={gravity} />
+          <p id={hintId} className={`sandbox__hint ${interacted ? 'is-hidden' : ''}`}>
+            {t(coarse ? 'sandbox.hintTouch' : 'sandbox.hintMouse')}
+          </p>
+        </div>
         <h1 className="sandbox__title">{t('sandbox.title')}</h1>
-        <p id={hintId} className={`sandbox__hint ${interacted ? 'is-hidden' : ''}`}>
-          {t(coarse ? 'sandbox.hintTouch' : 'sandbox.hintMouse')}
-        </p>
       </div>
 
       <aside className="sandbox__panel" aria-labelledby="sandbox-controls">
@@ -108,6 +118,7 @@ export function SandboxPage() {
         <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
           {t('sandbox.reset')}
         </button>
+        {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}
       </aside>
     </div>
   )

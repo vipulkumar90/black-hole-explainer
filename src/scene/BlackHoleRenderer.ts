@@ -23,7 +23,12 @@ const UNIFORMS = [
   'uGravity', 'uSteps', 'uGrain', 'uPixelAngle',
 ] as const
 
-type Options = { reducedMotion: boolean; coarsePointer: boolean }
+type Options = {
+  reducedMotion: boolean
+  coarsePointer: boolean
+  /** Called if a lost GL context can't be rebuilt, so the page can show the static fallback. */
+  onFail?: () => void
+}
 
 export class BlackHoleRenderer {
   private canvas: HTMLCanvasElement
@@ -130,13 +135,15 @@ export class BlackHoleRenderer {
   }
 
   private onRestored = () => {
-    this.lost = false
     try {
       this.initGL()
     } catch (e) {
+      // Stay "lost" so nothing draws with dead GL handles, and let the page swap in the fallback.
       console.warn('[black hole] could not restore context', e)
+      this.opts.onFail?.()
       return
     }
+    this.lost = false
     if (this.running) this.raf = requestAnimationFrame(this.tick)
     else this.requestDraw()
   }
