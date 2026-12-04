@@ -1,0 +1,100 @@
+/* The scene is a photographic plate of space: always dark, whatever the page theme. */
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #000;
+}
+.scene--sandbox {
+  position: absolute;
+}
+
+.scene__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Diagram callouts (desktop hero) ---------- */
+.scene__callouts {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  animation: callouts-in 1.2s var(--ease-out) 0.6s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene__callouts {
+    animation: none;
+  }
+}
+@keyframes callouts-in {
+  from {
+    opacity: 0;
+  }
+}
+.scene__callouts circle {
+  fill: none;
+  stroke: #e9e6df;
+  stroke-width: 1;
+}
+.scene__callouts polyline {
+  fill: none;
+  stroke: rgb(233 230 223 / 0.45);
+  stroke-width: 1;
+}
+.scene__callout {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #c9c5bc;
+  text-wrap: balance;
+}
+.scene__callout.is-left {
+  text-align: right;
+}
+
+/* ---------- Fallback (no WebGL2) ---------- */
+.scene__fallback {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  width: min(80vw, 50dvh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+@media (min-width: 900px) {
+  .scene--story .scene__fallback {
+    left: 32%;
+    top: 50%;
+    width: min(44vw, 60dvh);
+  }
+}
+.scene--sandbox .scene__fallback {
+  top: 50%;
+}
+.scene__fallback-halo {
+  position: absolute;
+  inset: 20%;
+  border-radius: 50%;
+  border: 3px solid #ffb27a;
+  filter: blur(3px);
+  opacity: 0.7;
+}
+.scene__fallback-shadow {
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 0 0 1.5px #ffe2c4;
+}
+.scene__fallback-disk {
+  position: absolute;
+  inset: 46% -6%;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, #ffe2c4 22%, #ff7a2f 60%, #7a1d05 88%, transparent);
+  filter: blur(2px);
+}

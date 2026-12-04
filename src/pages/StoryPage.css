@@ -1,154 +1,217 @@
-/* Phone: cards slide up over the scene. Tablet: text column on the right. Desktop: same, wider margins + rail. */
+/*
+ * Plate and page.
+ * Phone/tablet (< 900px): the plate fills the screen, the hole sits in the upper third,
+ *   and each section's page block rises from the bottom.
+ * Desktop (≥ 900px): the plate is the left 60%, the page is a continuous right-hand column (40%).
+ *   Dark: the page is a deepening shadow over the plate. Light: it is solid paper with a printed edge.
+ */
 
-.hero,
-.chapter {
+.story-section {
   position: relative;
   z-index: 1;
   min-height: 100dvh;
   display: flex;
-  padding: calc(var(--topbar-h) + var(--safe-top) + var(--space-6)) max(var(--space-4), var(--safe-right))
-    calc(var(--space-7) + var(--safe-bottom)) max(var(--space-4), var(--safe-left));
+  align-items: flex-end;
 }
 
-/* ---------- Hero: always set on the dark scene ---------- */
+.page {
+  width: 100%;
+  padding: var(--space-8) max(var(--space-5), var(--safe-right)) calc(var(--space-7) + var(--safe-bottom))
+    max(var(--space-5), var(--safe-left));
+  background: linear-gradient(to bottom, transparent, var(--bg) var(--space-8));
+}
+[data-theme='light'] .page {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  background: var(--bg);
+  border-top: 1px solid color-mix(in oklab, var(--text) 30%, transparent);
+}
+
+/* ---------- Hero ---------- */
+/* Mobile: the hero page starts below the plate's hole and the section grows to fit, so text never covers it. */
 .hero {
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: var(--space-4);
-  color: #e9e6df;
+  display: block;
 }
-.hero__kicker {
-  font-size: var(--step--1);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #8b8a93;
+.hero .page {
+  margin-top: 58dvh;
+  padding-top: var(--space-7);
 }
-:lang(ja) .hero__kicker {
-  letter-spacing: 0.15em;
+[data-theme='light'] .hero .page {
+  padding-top: var(--space-6);
+}
+.hero__preface {
+  color: var(--muted);
+  font-size: var(--step-0);
 }
 .hero__title {
+  margin-top: var(--space-3);
   font-size: var(--step-5);
-  max-width: 12ch;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  max-width: 9ch;
 }
 :lang(ja) .hero__title {
-  max-width: 11em;
-}
-.hero__title em {
-  font-style: normal;
-  color: #ff7a2f;
+  max-width: 8em;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.2;
 }
 .hero__lede {
-  max-width: 38ch;
-  color: #c9c5bc;
+  margin-top: var(--space-5);
+  max-width: 34ch;
+  font-size: var(--step-1);
+  line-height: 1.5;
 }
 :lang(ja) .hero__lede {
-  max-width: 30em;
+  max-width: 24em;
+  font-size: var(--step-0);
+  line-height: 1.9;
 }
 .hero__cta {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  align-self: flex-start;
+  gap: var(--space-3);
   min-height: var(--tap);
-  margin-top: var(--space-2);
-  padding: 0 var(--space-5);
-  border: 0;
+  margin-top: var(--space-6);
+  padding: 0 var(--space-5) 0 var(--space-5);
+  border: 1px solid var(--text);
   border-radius: var(--radius-pill);
-  background: #ff7a2f;
-  color: #07080c;
-  font-weight: 600;
+  background: transparent;
+  font-weight: 500;
   cursor: pointer;
-  transition: transform var(--dur-ui) var(--ease-out);
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out);
 }
 .hero__cta:hover {
-  transform: translateY(2px);
+  background: var(--text);
+  color: var(--bg);
+}
+.hero__cta svg {
+  transition: transform var(--dur-panel) var(--ease-out);
+}
+.hero__cta:hover svg {
+  transform: translateY(3px);
+}
+
+/* Figure caption. Mobile: a quiet footnote under the CTA. Desktop: pinned under the plate (see media query). */
+.hero__caption {
+  margin-top: var(--space-7);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+  max-width: 44ch;
+  font-size: var(--step--1);
+  line-height: 1.5;
+  color: var(--muted);
+}
+:lang(ja) .hero__caption {
+  max-width: 30em;
 }
 
 /* ---------- Chapters ---------- */
-.chapter {
-  align-items: flex-end;
-}
-.chapter__card {
-  position: relative;
-  width: 100%;
-  padding: var(--space-6) var(--space-5) var(--space-5);
-  background: var(--bg);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-ui);
-  overflow: hidden;
-}
-.chapter__num {
-  position: absolute;
-  top: -0.12em;
-  right: 0.05em;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: clamp(5rem, 20vw, 9rem);
-  line-height: 1;
-  letter-spacing: -0.06em;
-  color: transparent;
-  -webkit-text-stroke: 1px var(--hairline);
-  pointer-events: none;
-}
 .chapter__label {
+  color: var(--muted);
   font-size: var(--step--1);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--accent);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+  max-width: 34rem;
 }
 .chapter__title {
-  margin-top: var(--space-2);
+  margin-top: var(--space-4);
+  font-size: var(--step-4);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  max-width: 14ch;
+}
+:lang(ja) .chapter__title {
   font-size: var(--step-3);
+  font-weight: 700;
+  letter-spacing: 0;
+  max-width: 12em;
 }
 .chapter__teaser {
-  margin-top: var(--space-4);
-  max-width: 40ch;
+  margin-top: var(--space-5);
+  max-width: 38ch;
+  font-size: var(--step-1);
+  line-height: 1.5;
 }
 :lang(ja) .chapter__teaser {
-  max-width: 28em;
+  max-width: 24em;
+  font-size: var(--step-0);
+  line-height: 1.9;
 }
 .chapter__soon {
-  margin-top: var(--space-5);
-  padding-top: var(--space-3);
-  border-top: 1px dashed var(--hairline);
+  margin-top: var(--space-6);
+  max-width: 38ch;
   color: var(--muted);
   font-size: var(--step--1);
 }
 
-@media (min-width: 640px) {
-  .hero {
-    justify-content: center;
-    padding-left: max(52%, var(--space-6));
-    padding-right: var(--space-6);
+/* ---------- Desktop: plate | page ---------- */
+.story-page-bg {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .story-page-bg {
+    display: block;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 60%;
+    right: 0;
+    z-index: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--bg) 88%, transparent) 26%, var(--bg) 60%);
   }
-  .chapter {
+  [data-theme='light'] .story-page-bg {
+    background: var(--bg);
+    border-left: 1px solid color-mix(in oklab, var(--text) 30%, transparent);
+    box-shadow: -24px 0 48px rgb(0 0 0 / 0.35);
+  }
+
+  .story-section,
+  .hero {
+    display: flex;
     align-items: center;
-    justify-content: flex-end;
-    padding-inline: var(--space-6);
   }
-  .chapter__card {
-    width: min(48%, 34rem);
-    padding: var(--space-7) var(--space-6) var(--space-6);
+  .hero .page {
+    margin-top: 0;
+  }
+  .page {
+    margin-left: 60%;
+    width: 40%;
+    padding: var(--space-9) max(5vw, var(--space-6)) var(--space-9) max(4vw, var(--space-6));
+    background: none;
+  }
+  [data-theme='light'] .page {
+    margin-top: 0;
+    padding-top: var(--space-9);
+    background: none;
+    border-top: 0;
+  }
+  .hero__title {
+    font-size: clamp(3.2rem, 1.4rem + 3.4vw, 5.6rem);
+  }
+  .hero__caption {
+    position: absolute;
+    left: max(var(--space-8), var(--safe-left));
+    bottom: var(--space-6);
+    width: min(36ch, 32%);
+    margin: 0;
+    padding: 0 0 0 var(--space-3);
+    border-top: 0;
+    border-left: 1px solid #3a3940;
+    color: #8b8a93;
   }
 }
 
-@media (min-width: 1024px) {
-  .hero {
-    padding-left: 56%;
-  }
-  .chapter {
-    padding-right: max(6vw, var(--space-7));
-  }
-  .chapter__card {
-    width: min(40%, 34rem);
-  }
-}
-
-/* Landscape phones: short viewport, put the card beside the hole rather than over it */
+/* Landscape phones: short screens, let sections size to content */
 @media (max-height: 500px) and (orientation: landscape) {
-  .hero,
-  .chapter {
+  .story-section {
     min-height: auto;
-    padding-block: calc(var(--topbar-h) + var(--space-5)) var(--space-6);
+  }
+  .hero__caption {
+    display: none;
   }
 }

@@ -5,7 +5,11 @@ play in a sandbox where a real-time gravitational-lensing shader bends light aro
 
 **Live:** https://vipulkumar90.github.io/black-hole-explainer/
 
-> 🚧 Work in progress. The site is being built chapter by chapter.
+> 🚧 Work in progress. The live black hole render and the page layout are done; the chapters are being built one by one.
+
+The black hole on the home page is ray-traced live on your GPU (WebGL2). The shader bends every ray of light around a
+non-rotating black hole, so you see the far side of the glowing disk wrapped over the top and under the bottom.
+The gas moving toward you looks brighter (Doppler beaming), and a thin photon ring marks light that circled the hole.
 
 ## What you'll be able to explore
 - What a black hole is (escape velocity) and how one forms

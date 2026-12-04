@@ -1,17 +1,112 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { BlackHoleRenderer } from '../scene/BlackHoleRenderer'
+import { computeView, project, type SceneVariant, type View } from '../scene/view'
+import './SceneBackdrop.css'
+
+/** Below this the labels would collide with the screen edge; the caption carries the explanation instead. */
+const CALLOUT_MIN_WIDTH = 1200
+
+/** Diagram callouts: image-plane anchor (r_s units) and which side the label sits on. */
+const CALLOUTS = [
+  { key: 'farSide', at: [0, 4.1], label: [-6, 7.5] },
+  { key: 'ring', at: [1.85, 1.85], label: [5.5, 6.4] },
+  { key: 'approaching', at: [-8.5, -0.4], label: [-7.5, -6.6] },
+  { key: 'receding', at: [8.5, -0.4], label: [7.5, -6.6] },
+] as const
+
 /**
- * Pinned full-screen scene layer behind the story.
- * Placeholder (CSS + SVG) until the WebGL lensing shader lands in task 10. Same slot, same sizing.
- * Always space-dark, in both themes: the universe doesn't have a light mode.
+ * Pinned, always-dark scene layer: the live black hole (WebGL2) with a CSS fallback.
+ * The universe doesn't have a light mode.
  */
-export function SceneBackdrop({ variant = 'story' }: { variant?: 'story' | 'sandbox' }) {
+export function SceneBackdrop({ variant = 'story', showCallouts = false }: { variant?: SceneVariant; showCallouts?: boolean }) {
+  const { t } = useTranslation()
+  const wrap = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [view, setView] = useState<View | null>(null)
+  const [webgl, setWebgl] = useState(true)
+
+  useEffect(() => {
+    const el = wrap.current
+    const cv = canvas.current
+    if (!el || !cv) return
+    const renderer = BlackHoleRenderer.create(cv, {
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      coarsePointer: matchMedia('(pointer: coarse)').matches,
+    })
+    if (!renderer) {
+      setWebgl(false)
+      return
+    }
+
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      const v = computeView(width, height, variant)
+      renderer.setView(v, width, height)
+      setView(v)
+    })
+    ro.observe(el)
+
+    // Pause when off screen or the tab is hidden: a ray-marcher is not free.
+    let onScreen = true
+    const sync = () => (onScreen && document.visibilityState === 'visible' ? renderer.play() : renderer.pause())
+    const io = new IntersectionObserver(([e]) => {
+      onScreen = e.isIntersecting
+      sync()
+    })
+    io.observe(el)
+    document.addEventListener('visibilitychange', sync)
+    sync()
+
+    return () => {
+      ro.disconnect()
+      io.disconnect()
+      document.removeEventListener('visibilitychange', sync)
+      renderer.dispose()
+    }
+  }, [variant])
+
+  const callouts = showCallouts && view && webgl && innerWidth >= CALLOUT_MIN_WIDTH
+
   return (
-    <div className={`scene scene--${variant}`} aria-hidden="true">
-      <div className="scene__stars" />
-      <div className="scene__hole">
-        <div className="scene__disk scene__disk--back" />
-        <div className="scene__shadow" />
-        <div className="scene__disk scene__disk--front" />
-      </div>
+    <div ref={wrap} className={`scene scene--${variant}`}>
+      <canvas ref={canvas} className="scene__canvas" role="img" aria-label={t('scene.alt')} hidden={!webgl} />
+      {!webgl && <FallbackHole />}
+
+      {callouts && (
+        <svg className="scene__callouts" aria-hidden="true">
+          {CALLOUTS.map((c) => {
+            const a = project(view, c.at[0], c.at[1])
+            const l = project(view, c.label[0], c.label[1])
+            const left = l.x < a.x
+            return (
+              <g key={c.key}>
+                <circle cx={a.x} cy={a.y} r="2.5" />
+                <polyline points={`${a.x},${a.y} ${l.x},${l.y} ${l.x + (left ? -18 : 18)},${l.y}`} />
+                <foreignObject
+                  x={left ? l.x - 18 - 156 : l.x + 18 + 6}
+                  y={l.y - 14}
+                  width="150"
+                  height="64"
+                >
+                  <p className={`scene__callout ${left ? 'is-left' : ''}`}>{t(`scene.callouts.${c.key}`)}</p>
+                </foreignObject>
+              </g>
+            )
+          })}
+        </svg>
+      )}
+    </div>
+  )
+}
+
+/** Static stand-in when WebGL2 is unavailable. */
+function FallbackHole() {
+  return (
+    <div className="scene__fallback" aria-hidden="true">
+      <div className="scene__fallback-halo" />
+      <div className="scene__fallback-shadow" />
+      <div className="scene__fallback-disk" />
     </div>
   )
 }

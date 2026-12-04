@@ -17,23 +17,53 @@
     "toLight": "Switch to light mode"
   },
   "hero": {
-    "kicker": "An interactive guide",
-    "title": "Even light <accent>can’t</accent> escape.",
+    "kicker": "An interactive guide to black holes",
+    "title": "Even light can’t escape.",
     "lede": "Black holes are the strangest things in the universe, and also some of the simplest. Scroll to take them apart, one idea at a time.",
     "cta": "Start the story",
     "scroll": "Scroll"
   },
   "chapters": {
-    "escape": { "title": "What is a black hole?", "teaser": "Throw a ball upward. Now throw it faster. How fast before it never comes back, and what if even light isn’t fast enough?" },
-    "formation": { "title": "How they’re born", "teaser": "A giant star burns out and its core collapses. Its mass decides what’s left: a white dwarf, a neutron star, or a black hole." },
-    "horizon": { "title": "The event horizon", "teaser": "The point of no return. Squeeze Earth to the size of a marble and see where the edge would be." },
-    "lensing": { "title": "Bending light", "teaser": "Gravity bends the path of light, so you can see the back of a black hole’s disk wrapped over the top." },
-    "disk": { "title": "The accretion disk", "teaser": "Gas spiralling in heats up to millions of degrees. Why is one side brighter than the other?" },
-    "time": { "title": "Time slows down", "teaser": "The closer you hover, the slower your clock ticks compared to Earth’s." },
-    "falling": { "title": "Falling in", "teaser": "Spaghettification: why a small black hole stretches you apart, while a giant one lets you cross unharmed." },
-    "real": { "title": "Real black holes", "teaser": "Sagittarius A*, M87*, the first images, and the ripples in spacetime we can now hear." },
-    "hawking": { "title": "Hawking radiation", "teaser": "Black holes aren’t forever. They glow, very faintly, and slowly evaporate." },
-    "myths": { "title": "Myths vs facts", "teaser": "They don’t suck everything in like a cosmic vacuum cleaner. Let’s clear up the rest." }
+    "escape": {
+      "title": "What is a black hole?",
+      "teaser": "Throw a ball upward. Now throw it faster. How fast before it never comes back, and what if even light isn’t fast enough?"
+    },
+    "formation": {
+      "title": "How they’re born",
+      "teaser": "A giant star burns out and its core collapses. Its mass decides what’s left: a white dwarf, a neutron star, or a black hole."
+    },
+    "horizon": {
+      "title": "The event horizon",
+      "teaser": "The point of no return. Squeeze Earth to the size of a marble and see where the edge would be."
+    },
+    "lensing": {
+      "title": "Bending light",
+      "teaser": "Gravity bends the path of light, so you can see the back of a black hole’s disk wrapped over the top."
+    },
+    "disk": {
+      "title": "The accretion disk",
+      "teaser": "Gas spiralling in heats up to millions of degrees. Why is one side brighter than the other?"
+    },
+    "time": {
+      "title": "Time slows down",
+      "teaser": "The closer you hover, the slower your clock ticks compared to Earth’s."
+    },
+    "falling": {
+      "title": "Falling in",
+      "teaser": "Spaghettification: why a small black hole stretches you apart, while a giant one lets you cross unharmed."
+    },
+    "real": {
+      "title": "Real black holes",
+      "teaser": "Sagittarius A*, M87*, the first images, and the ripples in spacetime we can now hear."
+    },
+    "hawking": {
+      "title": "Hawking radiation",
+      "teaser": "Black holes aren’t forever. They glow, very faintly, and slowly evaporate."
+    },
+    "myths": {
+      "title": "Myths vs facts",
+      "teaser": "They don’t suck everything in like a cosmic vacuum cleaner. Let’s clear up the rest."
+    }
   },
   "chapter": {
     "label": "Chapter {{n}}",
@@ -48,5 +78,15 @@
   "footer": {
     "madeBy": "Built by Vipul Kumar",
     "source": "Source on GitHub"
+  },
+  "scene": {
+    "alt": "A black hole rendered live: a dark shadow ringed by a thin bright circle, with a glowing disk of gas that appears to wrap over and under it.",
+    "caption": "Figure 1. A non-rotating black hole, rendered live in your browser by tracing how gravity bends each ray of light.",
+    "callouts": {
+      "farSide": "The far side of the disk, bent up and over by gravity",
+      "ring": "Photon ring: light that circled the hole before escaping",
+      "approaching": "Gas moving toward us looks brighter and bluer",
+      "receding": "Gas moving away looks dimmer and redder"
+    }
   }
 }

@@ -63,7 +63,7 @@ export function ChapterSheet({ active }: { active: ChapterId | null }) {
           ))}
         </ol>
         <Link className="chapter-sheet__sandbox" to="/sandbox" onClick={close}>
-          {t('nav.sandbox')} →
+          {t('nav.sandbox')}
         </Link>
       </dialog>
     </>

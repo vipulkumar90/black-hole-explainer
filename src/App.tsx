@@ -30,7 +30,7 @@ function Shell() {
       {pathname !== '/sandbox' && (
         <footer className="footer">
           <span>{t('footer.madeBy')}</span>
-          <a href="https://github.com/vipulkumar90/black-hole-explainer">{t('footer.source')} ↗</a>
+          <a href="https://github.com/vipulkumar90/black-hole-explainer">{t('footer.source')}</a>
         </footer>
       )}
     </>

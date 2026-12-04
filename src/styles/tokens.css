@@ -64,18 +64,19 @@
   --scrim: color-mix(in oklab, var(--bg) 72%, transparent);
 }
 
-/* Light: "printed science book" */
+/* Light: "observatory plate". Cool silver-grey paper and blue-black ink, like a printed star atlas.
+   (Warm cream was dropped: it is the most common generated-design default.) */
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #f4f1ea;
-  --surface: #ebe6dc;
-  --surface-2: #e2dccf;
-  --text: #16151a;
-  --muted: #6b6861;
+  --bg: #e6e8ea;
+  --surface: #dcdfe2;
+  --surface-2: #d2d6da;
+  --text: #101418;
+  --muted: #535b63;
   --accent: #a8430a;
-  --accent-soft: #d0661f;
-  --on-accent: #f4f1ea;
-  --hairline: color-mix(in oklab, var(--text) 14%, transparent);
+  --accent-soft: #c75a1a;
+  --on-accent: #e6e8ea;
+  --hairline: color-mix(in oklab, var(--text) 16%, transparent);
   --scrim: color-mix(in oklab, var(--bg) 80%, transparent);
 }
 
