@@ -20,6 +20,11 @@
   min-height: 3.2em;
   max-width: 60ch;
 }
+.mergerlab__pitch {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
 .mergerlab__controls {
   display: flex;
   flex-wrap: wrap;

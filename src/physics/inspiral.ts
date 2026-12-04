@@ -37,7 +37,7 @@ export function timeToMerger(f: number, chirpMassSolar = GW150914_CHIRP_MASS): n
   return (5 / 256) * Math.pow(Math.PI * f, -8 / 3) * Math.pow(chirpMassSolar * SUN_TIME, -5 / 3)
 }
 
-/** The signal starts this long before the merger [s] (about where the real one entered the detector's band at 35 Hz). */
+/** The signal starts this long before the merger [s] (the formula gives about 32 Hz here; the real signal was seen from 35 Hz, about 0.17 s out). */
 export const LEAD_TIME = 0.22
 /** ...and the ringdown is shown for this long after it [s]. */
 export const TAIL_TIME = 0.04

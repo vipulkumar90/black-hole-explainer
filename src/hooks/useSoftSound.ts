@@ -70,6 +70,7 @@ export function useSoftSound(orbit: Orbit, enabled: boolean) {
       if (cancelled || rig.current) return
       try {
         const ctx = new AudioContext()
+        if (ctx.state === 'suspended') void ctx.resume() // created inside a gesture, but make sure it is running
         const gain = ctx.createGain()
         gain.gain.value = 0
         const filter = ctx.createBiquadFilter()
@@ -117,15 +118,15 @@ export function useSoftSound(orbit: Orbit, enabled: boolean) {
       }
     }
 
-    // Sound is only allowed after a user gesture: start now if the page has had one, otherwise at the first one.
-    if (navigator.userActivation?.hasBeenActive !== false) start()
+    // Sound is only allowed after a user gesture: start now if the page has certainly had one, otherwise at the first one.
+    // (pointerup, click and keydown count as activation in browsers; pointerdown does not on touch screens.)
+    if (navigator.userActivation?.hasBeenActive === true) start()
     else {
       const once = () => start()
-      window.addEventListener('pointerdown', once, { once: true })
-      window.addEventListener('keydown', once, { once: true })
+      const events = ['pointerup', 'click', 'keydown'] as const
+      for (const e of events) window.addEventListener(e, once, { once: true })
       cleanup = () => {
-        window.removeEventListener('pointerdown', once)
-        window.removeEventListener('keydown', once)
+        for (const e of events) window.removeEventListener(e, once)
       }
     }
     return () => {

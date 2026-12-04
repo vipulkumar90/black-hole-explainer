@@ -77,16 +77,23 @@ export function MergerLab() {
     a.src = null
   }, [])
 
-  const stop = useCallback(() => {
+  // The pending frame or (under reduced motion) end-of-play timer: cancel whichever it is.
+  const cancelTimer = () => {
     cancelAnimationFrame(raf.current)
+    clearTimeout(raf.current)
+  }
+
+  const stop = useCallback(() => {
+    cancelTimer()
     stopSound()
     setPlaying(false)
   }, [stopSound])
 
   const play = useCallback(
     async (from: number) => {
-      cancelAnimationFrame(raf.current)
+      cancelTimer()
       stopSound()
+      setPlaying(true) // before the first await, so a quick second press reads "Stop" and does not start a second sound
       const withSound = !slow
       if (withSound) {
         try {
@@ -103,6 +110,7 @@ export function MergerLab() {
           gain.gain.linearRampToValueAtTime(0.35, now + 0.02) // fade in: no click
           src.buffer = buf
           src.connect(gain).connect(a.ctx.destination)
+          stopSound() // a press that raced this one may have started a source meanwhile: never keep two
           src.start(now, from)
           a.src = src
           a.gain = gain
@@ -110,7 +118,6 @@ export function MergerLab() {
           /* no audio available: the picture still plays */
         }
       }
-      setPlaying(true)
       const speed = slow ? 1 / SLOW : 1
       const started = performance.now()
       if (reduced) {
@@ -158,7 +165,12 @@ export function MergerLab() {
         <canvas ref={canvas} className="mergerlab__canvas" aria-hidden="true" />
       </div>
       <p className="mergerlab__caption" aria-live="polite">
-        {t(`lab.merger.stage.${stage}`, { f: num.format(freq) })}
+        {t(`lab.merger.stage.${stage}`)}
+      </p>
+      {/* not a live region: it changes every frame while playing */}
+      <p className="mergerlab__pitch tabular">
+        {t('lab.merger.pitch', { f: num.format(freq) })}
+        {high && ` ${t('lab.merger.pitchHeard', { f: num.format(freq * PITCH) })}`}
       </p>
 
       <div className="mergerlab__controls">

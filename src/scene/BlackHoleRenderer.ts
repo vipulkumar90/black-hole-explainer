@@ -136,7 +136,7 @@ export class BlackHoleRenderer {
     const dpr = Math.min(devicePixelRatio || 1, opts.coarsePointer ? 2 : 1.5)
     this.maxScale = dpr * (opts.coarsePointer ? 0.9 : 0.85)
     this.scale = Math.min(this.maxScale, 1.1) // until the first size is known (see resize)
-    this.steps = opts.coarsePointer && !opts.exact ? 180 : 300
+    this.steps = opts.coarsePointer ? 180 : 300 // (also for saved pictures: a phone GPU must finish the frame quickly)
     this.frameBudget = opts.coarsePointer ? 1000 / 30 : 1000 / 60
     this.initGL()
     canvas.addEventListener('webglcontextlost', this.onLost)
@@ -401,12 +401,15 @@ export class BlackHoleRenderer {
       r.setDoppler(this.dopplerTarget, true)
       r.setView(computeView(width, height, 'sandbox'), width, height)
       // The shader may still be compiling in the background: wait for it (up to about 8 s).
-      for (let i = 0; i < 480 && !r.ready && !failed; i++) await new Promise((res) => requestAnimationFrame(res))
-      if (!r.ready || failed) return null
+      // (polled by time, not by animation frames: frames stop in a hidden tab)
+      const deadline = performance.now() + 8000
+      while (!r.ready && !failed && performance.now() < deadline) await new Promise((res) => setTimeout(res, 50))
+      if (!r.ready || failed || r.lost) return null
       r.orbit = { ...r.target }
       r.gravity = r.gravityTarget
       r.doppler = r.dopplerTarget
       r.draw(14)
+      if (r.gl.isContextLost() || r.lost) return null // the GPU gave up on the big frame: say so rather than save a blank picture
       // toBlob copies the canvas as it is at the moment of the call, so it must follow draw() in the same task.
       return await new Promise<Blob | null>((res) => cv.toBlob(res, 'image/png'))
     } finally {

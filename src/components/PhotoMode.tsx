@@ -25,7 +25,12 @@ export function PhotoMode({ scene }: { scene: RefObject<SceneHandle | null> }) {
   const save = async () => {
     setState('busy')
     const [w, h] = SIZES[size]
-    const blob = await scene.current?.snapshot(w, h).catch(() => null)
+    let blob: Blob | null | undefined = null
+    try {
+      blob = await scene.current?.snapshot(w, h)
+    } catch {
+      blob = null // never leave the button stuck on "busy"
+    }
     if (!blob) return setState('failed')
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')

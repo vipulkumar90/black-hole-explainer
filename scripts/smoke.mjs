@@ -4,12 +4,17 @@
  * Covers: story + chapter jump, sandbox "Feed it a star" (start, Stop, run to the end, reduced-motion stills), the
  * Lab hub, the light-ray lab (drag, slider, beam, challenges), and each page in Japanese. Add a check per new feature.
  */
-import { chromium, devices } from 'playwright'
+import { chromium, devices, firefox, webkit } from 'playwright'
 
 const BASE = process.argv[2] ?? 'http://localhost:4173/black-hole-explainer/'
-const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-})
+// BROWSER=chromium|webkit|firefox picks the engine (default chromium)
+const engine = { chromium, webkit, firefox }[process.env.BROWSER ?? 'chromium']
+if (!engine) throw new Error('BROWSER must be chromium, webkit or firefox')
+const browser = await engine.launch(
+  engine === chromium
+    ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
+    : {},
+)
 let failures = 0
 const errors = []
 const check = (name, ok, extra = '') => {
@@ -68,7 +73,14 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
     (await text(p, '.sandbox__star-note')) === '' && (await btn.textContent()) === 'Feed it a star',
   )
   await btn.click()
-  await p.waitForTimeout(18500)
+  // the effect lasts about 17 s of wall time; a slow software-GL engine may need longer, so wait for the result text
+  await p
+    .waitForFunction(
+      () => /horizon radii/.test(document.querySelector('.sandbox__star-note')?.textContent ?? ''),
+      null,
+      { timeout: 45000 },
+    )
+    .catch(() => {})
   const note = await text(p, '.sandbox__star-note')
   check('star: a full run ends with the explanation (about 9 horizon radii)', /about 9 horizon radii/.test(note), note)
   check('star: still a working button afterwards', (await btn.textContent()) === 'Feed it a star')
@@ -92,7 +104,9 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 
 // ---- lab
 {
-  const p = await newPage({ device: devices['Pixel 7'] })
+  // A desktop-size viewport: Playwright's mobile emulation does not deliver mouse drags in WebKit and Firefox, and what is
+  // tested here is the page's own logic (the phone layout is covered by the overflow checks below).
+  const p = await newPage()
   await p.goto(BASE + '#/lab', { waitUntil: 'networkidle' })
   check('lab: hub lists the light-ray lab', (await p.locator('.lab__card').count()) >= 1)
   await p.locator('.lab__card').first().click()
@@ -104,6 +118,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   await p.mouse.down()
   await p.mouse.move(box.x + box.width / 2, box.y + box.height * 0.5, { steps: 6 })
   await p.mouse.up()
+  await p.waitForTimeout(200) // React flushes updates from fast pointer moves a moment later (seen in WebKit)
   check(
     'lab: dragging to the centre line aims into the hole (swallowed)',
     /Swallowed/.test(await text(p, '.raylab__outcome')),
@@ -131,6 +146,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   )
   await p.locator('#raylab-aim').fill('2.65')
   await p.locator('#raylab-aim').fill('8')
+  await p.waitForTimeout(300) // let the last state update land
   const done = await p.locator('.raychallenges__list li.is-done').count()
   check('lab: the three challenges complete', done === 3, `done=${done}`)
 }
@@ -162,7 +178,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 // ---- lab: Einstein ring
 {
   const p = await newPage({ device: devices['Pixel 7'] })
-  await p.goto(BASE + '#/lab/ring', '#/lab/merger', '#/lab/scale', '#/lab/spin', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/ring', { waitUntil: 'networkidle' })
   await p.locator('#ring-x').fill('0')
   await p.locator('#ring-y').fill('0')
   check('ring: lined up says full ring', /full ring/.test(await text(p, '.ringlab__outcome')))
@@ -184,25 +200,36 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   await ctx.addInitScript(() => {
     window.__starts = 0
     const Orig = window.AudioContext
-    window.AudioContext = class extends Orig {
-      createBufferSource() {
-        const s = super.createBufferSource()
-        const st = s.start.bind(s)
-        s.start = (...a) => (window.__starts++, st(...a))
-        return s
+    window.__noAudio = !Orig // some test engines (Playwright WebKit) have no audio: the lab must still play its picture
+    if (Orig)
+      window.AudioContext = class extends Orig {
+        createBufferSource() {
+          const s = super.createBufferSource()
+          const st = s.start.bind(s)
+          s.start = (...a) => (window.__starts++, st(...a))
+          return s
+        }
       }
-    }
   })
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
-  await p.goto(BASE + '#/lab/merger', '#/lab/scale', '#/lab/spin', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/merger', { waitUntil: 'networkidle' })
   await p.waitForTimeout(500)
   check('merger: no sound before Play', (await p.evaluate(() => window.__starts)) === 0)
   await p.locator('.mergerlab__controls .btn').click()
-  await p.waitForTimeout(600)
+  // wait (up to 8 s) for the 0.26 s signal to finish: a busy machine can be slow
+  await p
+    .waitForFunction(
+      () => /again/i.test(document.querySelector('.mergerlab__controls .btn')?.textContent ?? ''),
+      null,
+      { timeout: 8000 },
+    )
+    .catch(() => {})
+  const noAudio = await p.evaluate(() => window.__noAudio)
   check(
-    'merger: Play starts exactly one sound and ends on "Play again"',
-    (await p.evaluate(() => window.__starts)) === 1 && /again/.test(await text(p, '.mergerlab__controls .btn')),
+    'merger: Play starts exactly one sound (when the engine has audio) and ends on "Play again"',
+    (noAudio || (await p.evaluate(() => window.__starts)) === 1) &&
+      /again/.test(await text(p, '.mergerlab__controls .btn')),
   )
   await p.locator('#merger-time').fill('230')
   check(
@@ -214,7 +241,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 // ---- lab: scale ladder
 {
   const p = await newPage({ device: devices['Pixel 7'] })
-  await p.goto(BASE + '#/lab/scale', '#/lab/spin', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/scale', { waitUntil: 'networkidle' })
   await p.locator('.scalelab__preset').nth(1).click() // the Sun's mass
   check(
     "scale: the Sun's horizon reads about 3 km",

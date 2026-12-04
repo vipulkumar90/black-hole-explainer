@@ -8,7 +8,7 @@ import { schwarzschildRadius } from '../../physics/blackHole'
 import { AU, M_EARTH, M_SUN, R_EARTH, R_SUN } from '../../physics/constants'
 
 /** The slider's range, as log10 of the mass in solar masses: about a third of an Earth mass up to 10 billion Suns. */
-export const MIN_LOG = -6.5
+export const MIN_LOG = -6
 export const MAX_LOG = 10
 
 export const massFromLog = (logSolar: number) => Math.pow(10, logSolar) * M_SUN

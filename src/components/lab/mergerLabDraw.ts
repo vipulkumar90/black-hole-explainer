@@ -93,7 +93,7 @@ export function drawMerger(ctx: CanvasRenderingContext2D, w: number, h: number, 
     ctx.lineWidth = 1.4
     ctx.beginPath()
     ctx.moveTo(Math.floor((from / n) * w), mid)
-    for (let x = Math.floor((from / n) * w); x <= Math.ceil((to / n) * w); x++) {
+    for (let x = Math.floor((from / n) * w); x < Math.min(w, Math.ceil((to / n) * w) + 1); x++) {
       // each pixel column shows the sample range under it (min and max), so the fast wiggles stay visible
       const a = Math.floor((x / w) * n)
       const b = Math.min(n, Math.max(a + 1, Math.floor(((x + 1) / w) * n)))

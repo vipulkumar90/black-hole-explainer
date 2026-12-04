@@ -595,12 +595,14 @@
       "scrub": "Time",
       "ms": "{{n}} ms",
       "stage": {
-        "inspiral": "The two black holes circle each other, getting closer. The pitch is already rising: about {{f}} Hz now.",
-        "plunge": "They are close and orbit faster and faster. The sound climbs quickly: about {{f}} Hz.",
-        "merger": "The two horizons touch and become one black hole. This is the loudest moment, at about {{f}} Hz.",
+        "inspiral": "The two black holes circle each other, getting closer. The pitch is already rising.",
+        "plunge": "They are close and orbit faster and faster. The sound climbs quickly.",
+        "merger": "The two horizons touch and become one black hole. This is the loudest moment.",
         "ring": "The new, single black hole rings like a struck bell and settles down within a few thousandths of a second."
       },
-      "note": "The signal is modelled on GW150914, detected by LIGO on 14 September 2015: black holes of about 36 and 29 Suns whose wave swept from 35 to 250 hertz in roughly a fifth of a second, about 410 megaparsecs away. The sound is built from the standard chirp formula and the picture is a simplified sketch, not a simulation. Only the real pitch is physical: ‘higher pitch’ multiplies every frequency by 4 so phone speakers can play it, and you can turn it off."
+      "note": "The signal is modelled on GW150914, detected by LIGO on 14 September 2015: black holes of about 36 and 29 Suns whose wave swept from 35 to 250 hertz in roughly a fifth of a second, about 410 megaparsecs away. The sound is built from the standard chirp formula and the picture is a simplified sketch, not a simulation. Only the real pitch is physical: ‘higher pitch’ multiplies every frequency by 4 so phone speakers can play it, and you can turn it off.",
+      "pitch": "Frequency now: about {{f}} Hz.",
+      "pitchHeard": "(You hear it {{f}} Hz, raised for phone speakers.)"
     },
     "scale": {
       "presets": "Jump to a size",
@@ -643,7 +645,7 @@
     },
     "spin": {
       "legend": "White circle: the horizon. Dashed circle: the shadow with no spin.",
-      "spin": "Spin (0 = none, 1 = the most possible)",
+      "spin": "Spin (0 = none; real ones stay below about 1)",
       "horizon": "Horizon radius",
       "width": "Shadow width",
       "isco": "Inner edge of the disk (closest stable orbit)",
