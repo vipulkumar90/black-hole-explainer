@@ -8,6 +8,7 @@
 }
 
 .lang-toggle button {
+  position: relative;
   min-width: 44px;
   padding: 0 var(--space-3);
   border: 0;
@@ -20,6 +21,12 @@
   transition:
     color var(--dur-ui) var(--ease-out),
     background-color var(--dur-ui) var(--ease-out);
+}
+/* The visible pill is 36px tall inside the 44px toggle; extend the touch area to the full 44px */
+.lang-toggle button::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 .lang-toggle button:hover {
   color: var(--text);

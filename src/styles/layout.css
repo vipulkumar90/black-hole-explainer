@@ -56,6 +56,7 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--tap);
+  min-width: var(--tap); /* the logo alone (phones) is a 28px mark: keep a 44px touch area */
   margin-right: auto;
   text-decoration: none;
   font-family: var(--font-display);

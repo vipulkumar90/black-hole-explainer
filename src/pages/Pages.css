@@ -48,6 +48,9 @@
   margin-top: var(--space-7);
 }
 .doc__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   color: var(--text);
   text-underline-offset: 4px;
 }
