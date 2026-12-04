@@ -13,6 +13,7 @@ uniform float uDist;       // camera distance
 uniform float uElev;       // camera elevation above disk plane (rad)
 uniform int uSteps;        // max integration steps (quality tier)
 uniform float uGrain;      // film grain amount
+uniform float uPixelAngle; // angular size of one render pixel (rad)
 
 out vec4 outColor;
 
@@ -50,18 +51,18 @@ vec3 starLayer(vec3 dir, float scale, float density) {
   float h = hash13(cell);
   if (h > density) return vec3(0.0);
   vec3 jitter = vec3(hash13(cell + 11.0), hash13(cell + 23.0), hash13(cell + 37.0)) - 0.5;
-  float d = length(f - jitter * 0.7);
-  float mag = pow(hash13(cell + 5.0), 6.0);           // few bright, many faint
-  float core = exp(-d * d * 900.0) * (0.25 + 3.0 * mag);
+  // distance in cell units → radians (one cell ≈ 1/scale rad) → pixels, so every star is ~1 px wide
+  float dPx = length(f - jitter * 0.7) / (scale * uPixelAngle);
+  float mag = pow(hash13(cell + 5.0), 5.0);           // few bright, many faint
+  float core = exp(-dPx * dPx * 2.2) * (0.05 + 1.6 * mag);
   float t = hash13(cell + 71.0);                        // colour temperature
-  vec3 tint = mix(vec3(1.0, 0.78, 0.6), vec3(0.72, 0.82, 1.0), t);
+  vec3 tint = mix(vec3(1.0, 0.8, 0.62), vec3(0.74, 0.84, 1.0), t);
   return tint * core;
 }
 vec3 sky(vec3 dir) {
-  vec3 c = starLayer(dir, 80.0, 0.10) * 1.2
-         + starLayer(dir, 180.0, 0.12) * 0.75
-         + starLayer(dir, 360.0, 0.14) * 0.5
-         + starLayer(dir, 700.0, 0.16) * 0.3;
+  vec3 c = starLayer(dir, 60.0, 0.07) * 1.2
+         + starLayer(dir, 130.0, 0.05) * 0.7
+         + starLayer(dir, 260.0, 0.04) * 0.45;
   // barely-there dust band: texture, not haze
   float band = exp(-pow(dir.y * 2.6 + 0.35 * dir.x, 2.0) * 4.0);
   float dust = fbm(vec2(atan(dir.z, dir.x) * 4.0, dir.y * 9.0));

@@ -14,6 +14,7 @@ type Options = { reducedMotion: boolean; coarsePointer: boolean }
 export class BlackHoleRenderer {
   private gl: WebGL2RenderingContext
   private prog: WebGLProgram
+  private buf: WebGLBuffer | null = null
   private u: Record<string, WebGLUniformLocation | null> = {}
   private raf = 0
   private running = false
@@ -54,10 +55,11 @@ export class BlackHoleRenderer {
 
     this.prog = this.link(VERT, fragSrc)
     gl.useProgram(this.prog)
-    for (const n of ['uResolution', 'uCenter', 'uTanHalf', 'uTime', 'uDist', 'uElev', 'uSteps', 'uGrain'])
+    for (const n of ['uResolution', 'uCenter', 'uTanHalf', 'uTime', 'uDist', 'uElev', 'uSteps', 'uGrain', 'uPixelAngle'])
       this.u[n] = gl.getUniformLocation(this.prog, n)
 
     const buf = gl.createBuffer()
+    this.buf = buf
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW) // one big triangle
     const loc = gl.getAttribLocation(this.prog, 'aPos')
@@ -113,6 +115,7 @@ export class BlackHoleRenderer {
     gl.uniform1f(this.u.uDist, v.dist)
     gl.uniform1f(this.u.uElev, v.elev)
     gl.uniform1i(this.u.uSteps, this.steps)
+    gl.uniform1f(this.u.uPixelAngle, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
     gl.uniform1f(this.u.uGrain, this.opts.reducedMotion ? 0.03 : 0.05)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
@@ -150,7 +153,9 @@ export class BlackHoleRenderer {
 
   dispose() {
     this.pause()
+    // Don't force-lose the context: React StrictMode/HMR re-mount on the same <canvas>, and getContext()
+    // would hand back the lost context, so the second mount would show the fallback.
+    this.gl.deleteBuffer(this.buf)
     this.gl.deleteProgram(this.prog)
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 }
