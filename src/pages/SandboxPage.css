@@ -1,4 +1,4 @@
-/* Full-viewport app layout. Phone & tablet-portrait: stage on top, panel below.
+/* Sandbox: full-viewport app layout. Phone & tablet-portrait: stage on top, panel below.
    Desktop & tablet-landscape: stage left, panel right. */
 
 .sandbox {
@@ -8,20 +8,55 @@
   padding-top: calc(var(--topbar-h) + var(--safe-top));
 }
 
+/* ---------- Stage ---------- */
 .sandbox__stage {
   position: relative;
   overflow: hidden;
   min-height: 0;
-  background: #07080c;
+  background: #000;
+  cursor: grab;
+  touch-action: none; /* our own drag/pinch: stop the browser from scrolling or zooming the page */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sandbox__stage:active {
+  cursor: grabbing;
+}
+.sandbox__stage:focus-visible {
+  outline-offset: -3px;
 }
 .sandbox__title {
   position: absolute;
   left: max(var(--space-4), var(--safe-left));
   top: var(--space-4);
   font-size: var(--step-2);
+  font-weight: 500;
   color: #e9e6df;
+  pointer-events: none;
+}
+:lang(ja) .sandbox__title {
+  font-weight: 700;
 }
 
+/* First-visit hint: a quiet caption along the bottom edge on a scrim; fades out once you touch the stage */
+.sandbox__hint {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: var(--space-6) var(--space-4) var(--space-3);
+  background: linear-gradient(to top, rgb(0 0 0 / 0.7), transparent);
+  color: #e9e6df;
+  font-size: var(--step--1);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  transition: opacity var(--dur-panel) var(--ease-out);
+}
+.sandbox__hint.is-hidden {
+  opacity: 0;
+}
+
+/* ---------- Panel ---------- */
 .sandbox__panel {
   max-height: 42dvh;
   overflow-y: auto;
@@ -30,18 +65,124 @@
   background: var(--bg);
   border-top: 1px solid var(--hairline);
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-5);
   align-content: start;
 }
-.sandbox__panel h2 {
-  font-size: var(--step-1);
-}
-.sandbox__soon {
+.sandbox__lede {
+  display: none; /* phones: the stage needs the room, and the slider note explains itself */
   color: var(--muted);
   font-size: var(--step--1);
-  padding: var(--space-3);
-  border: 1px dashed var(--hairline);
-  border-radius: var(--radius-ui);
+  max-width: 40ch;
+}
+
+/* One control = label row, slider, explanation */
+.control {
+  display: grid;
+  gap: var(--space-2);
+}
+.control__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.control__head label {
+  font-weight: 500;
+}
+.control__head output {
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+}
+.control__note {
+  min-height: 3lh; /* reserve room so the panel doesn't jump as the text changes */
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+/* Range slider: thin track filled up to the thumb, 44px-tall hit area, big thumb for thumbs */
+input[type='range'] {
+  --fill: 100%;
+  width: 100%;
+  height: var(--tap);
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--hairline) var(--fill));
+}
+input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--hairline) var(--fill));
+}
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--hairline);
+  transition: transform var(--dur-ui) var(--ease-out);
+}
+input[type='range']::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text);
+}
+input[type='range']:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+input[type='range']:focus-visible {
+  outline: none;
+}
+input[type='range']:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Readouts */
+.readouts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--hairline);
+}
+.readouts dt {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+.readouts dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+.sandbox__reset {
+  justify-self: start;
+  min-height: var(--tap);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--text);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out);
+}
+.sandbox__reset:hover {
+  background: var(--text);
+  color: var(--bg);
 }
 
 @media (min-width: 1024px), (min-width: 640px) and (orientation: landscape) {
@@ -49,9 +190,13 @@
     grid-template-rows: none;
     grid-template-columns: 1fr minmax(300px, 360px);
   }
+  .sandbox__lede {
+    display: block;
+  }
   .sandbox__panel {
     max-height: none;
     border-top: 0;
     border-left: 1px solid var(--hairline);
+    padding-top: var(--space-6);
   }
 }

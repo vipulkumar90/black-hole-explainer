@@ -6,6 +6,13 @@
   overflow: hidden;
   background: #000;
 }
+/* Story: size to the *large* viewport (address bar hidden). With inset:0 the canvas would be re-allocated,
+   and the hole would jump, every time a phone's URL bar slides in or out while scrolling. */
+.scene--story {
+  bottom: auto;
+  height: 100vh;
+  height: 100lvh;
+}
 .scene--sandbox {
   position: absolute;
 }

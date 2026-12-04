@@ -10,17 +10,17 @@ export type View = {
   cy: number
   /** r_s units per CSS px in the image plane through the hole */
   unitsPerPx: number
-  /** tan(half vertical FOV) */
+  /** tan(half vertical FOV). Fixed per layout; zooming moves the camera instead of changing the lens. */
   tanHalf: number
-  dist: number
-  elev: number
 }
 
-export const CAMERA_DIST = 26
-export const CAMERA_ELEV = 0.13 // ~7.5° above the disk: the far side wraps clearly over the top
+import { DEFAULT_ORBIT } from './camera'
+
 export const PLATE_BREAKPOINT = 900 // ≥ this width: "plate and page" split
 
-export function computeView(w: number, h: number, variant: SceneVariant): View {
+export function computeView(width: number, height: number, variant: SceneVariant): View {
+  const w = Math.max(1, width) // a 0px element (e.g. hidden) must not produce NaN / Infinity
+  const h = Math.max(1, height)
   let cx: number, cy: number, plateW: number
   if (variant === 'sandbox') {
     cx = w / 2
@@ -37,11 +37,12 @@ export function computeView(w: number, h: number, variant: SceneVariant): View {
   }
   // Fit the disk (≈ 26 r_s across) into the plate width, and the lensed halo (≈ 14 r_s tall) into the height.
   const unitsPerPx = Math.max(26 / (plateW * 0.94), 14 / (h * (w >= PLATE_BREAKPOINT ? 0.62 : 0.5)))
-  const tanHalf = (unitsPerPx * (h / 2)) / CAMERA_DIST
-  return { cx, cy, unitsPerPx, tanHalf, dist: CAMERA_DIST, elev: CAMERA_ELEV }
+  // Framed for the default camera distance (the story view, and the sandbox before you zoom).
+  const tanHalf = (unitsPerPx * (h / 2)) / DEFAULT_ORBIT.dist
+  return { cx, cy, unitsPerPx, tanHalf }
 }
 
-/** Screen position (CSS px) of an image-plane point b = (bx, by) in r_s units, y up. */
+/** Screen position (CSS px) of an image-plane point b = (bx, by) in r_s units, y up. Valid for DEFAULT_ORBIT. */
 export function project(v: View, bx: number, by: number) {
   return { x: v.cx + bx / v.unitsPerPx, y: v.cy - by / v.unitsPerPx }
 }

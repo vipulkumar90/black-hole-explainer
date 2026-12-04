@@ -3,41 +3,61 @@
  *
  * The whole picture is one fragment shader: we draw a single triangle that covers the screen,
  * and the GPU runs the shader once per pixel to trace that pixel's ray of light around the black hole.
- * This class owns the GL context, the animation loop, and the "quality governor" that lowers the
- * render resolution when frames get slow.
+ * This class owns:
+ *  - the GL context and shader program (rebuilt if the browser drops the context, common on phones)
+ *  - the animation loop, with a 30 fps cap on touch devices to save battery
+ *  - the camera: callers set a *target* orbit; each frame eases toward it (see camera.ts)
+ *  - the "quality governor", which lowers render resolution when frames are slow and raises it back
  */
 
 import fragSrc from './blackhole.frag.glsl?raw'
+import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
 import type { View } from './view'
 
 const VERT = `#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`
 
+const UNIFORMS = [
+  'uResolution', 'uCenter', 'uTanHalf', 'uTime', 'uDist', 'uElev', 'uAzim',
+  'uGravity', 'uSteps', 'uGrain', 'uPixelAngle',
+] as const
+
 type Options = { reducedMotion: boolean; coarsePointer: boolean }
 
-/**
- * Full-screen WebGL2 ray-marcher. Renders below CSS resolution and adapts that scale to hold frame rate.
- * Pauses when hidden. In reduced-motion mode it draws a single still frame (re-drawn on resize only).
- */
 export class BlackHoleRenderer {
+  private canvas: HTMLCanvasElement
+  private opts: Options
   private gl: WebGL2RenderingContext
-  private prog: WebGLProgram
+  private prog: WebGLProgram | null = null
   private buf: WebGLBuffer | null = null
-  private u: Record<string, WebGLUniformLocation | null> = {}
+  private u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {}
+
+  // loop state
   private raf = 0
   private running = false
+  private lost = false
   private start = performance.now()
+  private lastDraw = 0
+  private pendingDraw = 0
+
+  // scene state
   private view: View | null = null
   private cssW = 1
   private cssH = 1
+  private orbit: Orbit = { ...DEFAULT_ORBIT }
+  private target: Orbit = { ...DEFAULT_ORBIT }
+  private gravity = 1
+
+  // quality governor
   private scale: number
   private readonly maxScale: number
   private readonly steps: number
+  private readonly frameBudget: number // ms per frame we aim for (16.7 at 60 fps, 33.3 at the 30 fps cap)
   private frameTimes: number[] = []
-  private last = 0
+  private firstAdapt = true
 
-  /** Returns null when WebGL2 is unavailable, so the caller can show the static fallback. */
+  /** Returns null when WebGL2 is unavailable or the shader fails, so the caller can show the static fallback. */
   static create(canvas: HTMLCanvasElement, opts: Options): BlackHoleRenderer | null {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' })
     if (!gl) return null
@@ -49,9 +69,6 @@ export class BlackHoleRenderer {
     }
   }
 
-  private canvas: HTMLCanvasElement
-  private opts: Options
-
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, opts: Options) {
     this.canvas = canvas
     this.opts = opts
@@ -61,15 +78,22 @@ export class BlackHoleRenderer {
     this.maxScale = dpr * (opts.coarsePointer ? 0.6 : 0.85)
     this.scale = this.maxScale
     this.steps = opts.coarsePointer ? 180 : 300
+    this.frameBudget = opts.coarsePointer ? 1000 / 30 : 1000 / 60
+    this.initGL()
+    canvas.addEventListener('webglcontextlost', this.onLost)
+    canvas.addEventListener('webglcontextrestored', this.onRestored)
+  }
 
+  // ---------- GL setup (also re-run after a context restore) ----------
+
+  private initGL() {
+    const gl = this.gl
     this.prog = this.link(VERT, fragSrc)
     gl.useProgram(this.prog)
-    for (const n of ['uResolution', 'uCenter', 'uTanHalf', 'uTime', 'uDist', 'uElev', 'uSteps', 'uGrain', 'uPixelAngle'])
-      this.u[n] = gl.getUniformLocation(this.prog, n)
+    for (const n of UNIFORMS) this.u[n] = gl.getUniformLocation(this.prog, n)
 
-    const buf = gl.createBuffer()
-    this.buf = buf
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    this.buf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW) // one big triangle
     const loc = gl.getAttribLocation(this.prog, 'aPos')
     gl.enableVertexAttribArray(loc)
@@ -85,20 +109,98 @@ export class BlackHoleRenderer {
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'compile failed')
       return s
     }
+    const v = compile(gl.VERTEX_SHADER, vs)
+    const f = compile(gl.FRAGMENT_SHADER, fs)
     const p = gl.createProgram()!
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs))
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs))
+    gl.attachShader(p, v)
+    gl.attachShader(p, f)
     gl.linkProgram(p)
+    // The linked program keeps what it needs; the shader objects can go.
+    gl.deleteShader(v)
+    gl.deleteShader(f)
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link failed')
     return p
   }
 
+  /** Phones drop GL contexts when backgrounded. preventDefault() tells the browser we will restore it. */
+  private onLost = (e: Event) => {
+    e.preventDefault()
+    this.lost = true
+    cancelAnimationFrame(this.raf)
+  }
+
+  private onRestored = () => {
+    this.lost = false
+    try {
+      this.initGL()
+    } catch (e) {
+      console.warn('[black hole] could not restore context', e)
+      return
+    }
+    if (this.running) this.raf = requestAnimationFrame(this.tick)
+    else this.requestDraw()
+  }
+
+  // ---------- public API ----------
+
+  /** New framing after a resize. */
   setView(view: View, cssW: number, cssH: number) {
     this.view = view
-    this.cssW = cssW
-    this.cssH = cssH
+    this.cssW = Math.max(1, cssW)
+    this.cssH = Math.max(1, cssH)
     this.resize()
-    if (!this.running) this.draw(this.opts.reducedMotion ? 14 : (performance.now() - this.start) / 1000)
+    this.requestDraw()
+  }
+
+  /** Where the camera should go. `immediate` skips the easing (e.g. on first mount). */
+  setOrbit(o: Orbit, immediate = false) {
+    this.target = { ...o }
+    if (immediate) this.orbit = { ...o }
+    this.requestDraw()
+  }
+
+  /** 0 = light travels straight, 1 = real bending. */
+  setGravity(g: number) {
+    this.gravity = Math.min(1, Math.max(0, g))
+    this.requestDraw()
+  }
+
+  play() {
+    if (this.opts.reducedMotion || this.running) return
+    this.running = true
+    this.lastDraw = 0
+    if (!this.lost) this.raf = requestAnimationFrame(this.tick)
+  }
+
+  pause() {
+    this.running = false
+    cancelAnimationFrame(this.raf)
+  }
+
+  dispose() {
+    this.pause()
+    cancelAnimationFrame(this.pendingDraw)
+    this.canvas.removeEventListener('webglcontextlost', this.onLost)
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestored)
+    // Don't force-lose the context: React StrictMode/HMR re-mount on the same <canvas>, and getContext()
+    // would hand back the lost context, so the second mount would show the fallback.
+    this.gl.deleteBuffer(this.buf)
+    this.gl.deleteProgram(this.prog)
+  }
+
+  // ---------- drawing ----------
+
+  /**
+   * When the loop isn't running (paused, or reduced motion), draw one frame on the next animation frame.
+   * Reduced-motion users still get a working camera and slider; the disk just doesn't swirl.
+   */
+  private requestDraw() {
+    if (this.running || this.lost) return
+    cancelAnimationFrame(this.pendingDraw)
+    this.pendingDraw = requestAnimationFrame(() => {
+      this.orbit = { ...this.target } // no easing between still frames
+      this.draw(this.opts.reducedMotion ? 14 : (performance.now() - this.start) / 1000)
+    })
   }
 
   private resize() {
@@ -112,61 +214,51 @@ export class BlackHoleRenderer {
 
   private draw(t: number) {
     const v = this.view
-    if (!v) return
+    if (!v || this.lost) return
     const gl = this.gl
     const { width: w, height: h } = this.canvas
     gl.viewport(0, 0, w, h)
     const k = w / this.cssW
-    gl.uniform2f(this.u.uResolution, w, h)
-    gl.uniform2f(this.u.uCenter, v.cx * k, (this.cssH - v.cy) * k)
-    gl.uniform1f(this.u.uTanHalf, v.tanHalf)
-    gl.uniform1f(this.u.uTime, t)
-    gl.uniform1f(this.u.uDist, v.dist)
-    gl.uniform1f(this.u.uElev, v.elev)
-    gl.uniform1i(this.u.uSteps, this.steps)
-    gl.uniform1f(this.u.uPixelAngle, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
-    gl.uniform1f(this.u.uGrain, this.opts.reducedMotion ? 0.03 : 0.05)
+    gl.uniform2f(this.u.uResolution!, w, h)
+    gl.uniform2f(this.u.uCenter!, v.cx * k, (this.cssH - v.cy) * k)
+    gl.uniform1f(this.u.uTanHalf!, v.tanHalf)
+    gl.uniform1f(this.u.uTime!, t)
+    gl.uniform1f(this.u.uDist!, this.orbit.dist)
+    gl.uniform1f(this.u.uElev!, this.orbit.el)
+    gl.uniform1f(this.u.uAzim!, this.orbit.az)
+    gl.uniform1f(this.u.uGravity!, this.gravity)
+    gl.uniform1i(this.u.uSteps!, this.steps)
+    gl.uniform1f(this.u.uPixelAngle!, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
+    gl.uniform1f(this.u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick)
-    if (this.last) this.adapt(now - this.last)
-    this.last = now
+    // 30 fps cap on touch devices: skip frames that arrive too early (small slack for timer jitter).
+    if (this.lastDraw && now - this.lastDraw < this.frameBudget - 4) return
+    const dtMs = this.lastDraw ? now - this.lastDraw : 0
+    this.lastDraw = now
+    if (dtMs) this.adapt(dtMs)
+    if (!orbitsClose(this.orbit, this.target)) this.orbit = stepTowards(this.orbit, this.target, dtMs / 1000)
     this.draw((now - this.start) / 1000)
   }
 
-  /** Simple quality governor: shrink render scale when frames are slow, grow back when there is headroom. */
-  private adapt(dt: number) {
-    this.frameTimes.push(dt)
-    if (this.frameTimes.length < 24) return
+  /**
+   * Quality governor. Compares the average frame time with the budget:
+   *  slower than 1.45× budget → shrink the render scale (fewer pixels to trace)
+   *  within 1.11× budget      → grow it back (we're keeping up with the display)
+   * The first decision comes after 8 frames so a slow phone gets sharp-enough settings quickly.
+   */
+  private adapt(dtMs: number) {
+    this.frameTimes.push(dtMs)
+    if (this.frameTimes.length < (this.firstAdapt ? 8 : 24)) return
+    this.firstAdapt = false
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
     this.frameTimes = []
     const before = this.scale
-    // Grow back while we're keeping up with the display. A 60 Hz screen never beats ~16.7 ms per frame,
-    // so the "fast" threshold must sit above that, or quality never recovers after one slow patch.
-    if (avg > 24) this.scale = Math.max(0.3, this.scale * 0.82)
-    else if (avg < 18.5) this.scale = Math.min(this.maxScale, this.scale * 1.08)
+    if (avg > this.frameBudget * 1.45) this.scale = Math.max(0.45, this.scale * 0.82)
+    else if (avg < this.frameBudget * 1.11) this.scale = Math.min(this.maxScale, this.scale * 1.08)
     if (this.scale !== before) this.resize()
-  }
-
-  play() {
-    if (this.opts.reducedMotion || this.running) return
-    this.running = true
-    this.last = 0
-    this.raf = requestAnimationFrame(this.tick)
-  }
-
-  pause() {
-    this.running = false
-    cancelAnimationFrame(this.raf)
-  }
-
-  dispose() {
-    this.pause()
-    // Don't force-lose the context: React StrictMode/HMR re-mount on the same <canvas>, and getContext()
-    // would hand back the lost context, so the second mount would show the fallback.
-    this.gl.deleteBuffer(this.buf)
-    this.gl.deleteProgram(this.prog)
   }
 }

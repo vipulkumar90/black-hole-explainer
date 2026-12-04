@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BlackHoleRenderer } from '../scene/BlackHoleRenderer'
+import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
 import { computeView, project, type SceneVariant, type View } from '../scene/view'
 import './SceneBackdrop.css'
 
@@ -30,12 +31,36 @@ const CALLOUTS = [
  * Pinned, always-dark scene layer: the live black hole (WebGL2) with a CSS fallback.
  * The universe doesn't have a light mode.
  */
-export function SceneBackdrop({ variant = 'story', showCallouts = false }: { variant?: SceneVariant; showCallouts?: boolean }) {
+type Props = {
+  variant?: SceneVariant
+  showCallouts?: boolean
+  /** Sandbox only: where the camera should be (the renderer eases toward it). Defaults to the story view. */
+  orbit?: Orbit
+  /** Sandbox only: 0 = light travels straight, 1 = real bending. */
+  gravity?: number
+}
+
+export function SceneBackdrop({ variant = 'story', showCallouts = false, orbit = DEFAULT_ORBIT, gravity = 1 }: Props) {
   const { t } = useTranslation()
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const rendererRef = useRef<BlackHoleRenderer | null>(null)
+  // latest props, read once when the renderer is (re)created
+  const orbitRef = useRef(orbit)
+  const gravityRef = useRef(gravity)
   const [view, setView] = useState<View | null>(null)
   const [webgl, setWebgl] = useState(true)
+
+  // Pass camera / gravity changes straight to the renderer (no re-creation, no per-frame React work).
+  // (Declared before the setup effect below, so on mount the refs hold the first values when it runs.)
+  useEffect(() => {
+    orbitRef.current = orbit
+    rendererRef.current?.setOrbit(orbit)
+  }, [orbit])
+  useEffect(() => {
+    gravityRef.current = gravity
+    rendererRef.current?.setGravity(gravity)
+  }, [gravity])
 
   useEffect(() => {
     const el = wrap.current
@@ -49,6 +74,9 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false }: { var
       setWebgl(false)
       return
     }
+    renderer.setOrbit(orbitRef.current, true)
+    renderer.setGravity(gravityRef.current)
+    rendererRef.current = renderer
 
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
@@ -73,6 +101,7 @@ export function SceneBackdrop({ variant = 'story', showCallouts = false }: { var
       ro.disconnect()
       io.disconnect()
       document.removeEventListener('visibilitychange', sync)
+      rendererRef.current = null
       renderer.dispose()
     }
   }, [variant])

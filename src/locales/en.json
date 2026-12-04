@@ -71,9 +71,26 @@
   },
   "sandbox": {
     "title": "Sandbox",
-    "lede": "Your own black hole. Change its mass, fly around it, and watch light bend.",
+    "lede": "Fly around a black hole, then turn down gravity's grip on light and watch the picture straighten out.",
     "controls": "Controls",
-    "comingSoon": "The live simulation arrives in Phase 2. The controls will appear here."
+    "stageRole": "Interactive 3D view",
+    "stageLabel": "Black hole. Use the arrow keys to orbit, plus and minus to zoom, 0 to reset.",
+    "hintTouch": "Drag to orbit, pinch to zoom, double-tap to reset.",
+    "hintMouse": "Drag to orbit, scroll to zoom, double-click to reset.",
+    "gravity": "Light bending",
+    "gravityNote": {
+      "off": "Gravity off: light travels in straight lines. The disk is just a flat ring around a dark ball the size of the event horizon.",
+      "weak": "Light bends a little. The far side of the disk starts to lift, but there's no photon ring yet.",
+      "ring": "Strong enough for light to orbit: a photon ring appears and the shadow grows.",
+      "real": "Real gravity. The shadow is about 2.6 times wider than the event horizon itself."
+    },
+    "distance": "Distance",
+    "distanceValue": "{{n}} × horizon radius",
+    "angle": "View",
+    "angleLevel": "level with the disk",
+    "angleAbove": "{{n}}° above the disk",
+    "angleBelow": "{{n}}° below the disk",
+    "reset": "Reset view"
   },
   "footer": {
     "madeBy": "Built by Vipul Kumar",

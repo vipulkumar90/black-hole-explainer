@@ -11,6 +11,8 @@ uniform float uTanHalf;    // tan(half vertical FOV)
 uniform float uTime;       // seconds (disk flow)
 uniform float uDist;       // camera distance
 uniform float uElev;       // camera elevation above disk plane (rad)
+uniform float uAzim;       // camera azimuth around the hole (rad)
+uniform float uGravity;    // 0 = light travels straight, 1 = real Schwarzschild bending
 uniform int uSteps;        // max integration steps (quality tier)
 uniform float uGrain;      // film grain amount
 uniform float uPixelAngle; // angular size of one render pixel (rad)
@@ -20,6 +22,7 @@ out vec4 outColor;
 const float DISK_IN = 3.0;   // innermost stable circular orbit = 3 r_s
 const float DISK_OUT = 13.0;
 const float ESCAPE_R = 60.0;
+const float PI = 3.14159265;
 
 // ---------- hashing / noise ----------
 float hash12(vec2 p) {
@@ -90,7 +93,11 @@ vec4 diskSample(vec3 p, vec3 rayDir) {
   float phi = atan(p.z, p.x);
   float omega = 0.9 * pow(r, -1.5);
   float swirl = phi + uTime * omega * 6.0;
-  float streaks = fbm(vec2(r * 1.6, swirl * 3.0 + r * 0.6));
+  // atan() jumps from +π to −π on the −x axis, which would leave a hard seam in the noise. Just past −π,
+  // fade to the sample from one full turn later (phi + 2π): that matches the value at +π, so the texture closes.
+  float seam = 1.0 - smoothstep(-PI, -PI + 0.8, phi);
+  float streaks = mix(fbm(vec2(r * 1.6, swirl * 3.0 + r * 0.6)),
+                      fbm(vec2(r * 1.6, (swirl + 2.0 * PI) * 3.0 + r * 0.6)), seam);
   streaks = 0.55 + 0.9 * streaks * streaks;
 
   // temperature falls with radius (thin-disk T ∝ r^-3/4)
@@ -103,7 +110,7 @@ vec4 diskSample(vec3 p, vec3 rayDir) {
   float cosT = dot(vel, -rayDir);                   // -rayDir points toward the observer
   float gamma = 1.0 / sqrt(1.0 - beta * beta);
   float delta = 1.0 / (gamma * (1.0 - beta * cosT));
-  float grav = sqrt(1.0 - 1.0 / r);                 // gravitational redshift
+  float grav = sqrt(max(1.0 - uGravity / r, 0.0));  // gravitational redshift (off when gravity is off)
   float shift = delta * grav;
 
   float edge = smoothstep(DISK_IN, DISK_IN + 0.6, r) * (1.0 - smoothstep(DISK_OUT - 4.5, DISK_OUT, r));
@@ -119,9 +126,12 @@ vec3 aces(vec3 x) {
 
 void main() {
   // camera
-  vec3 camPos = uDist * vec3(0.0, sin(uElev), cos(uElev));
+  // camera on a sphere around the hole, always looking at the centre
+  vec3 camPos = uDist * vec3(cos(uElev) * sin(uAzim), sin(uElev), cos(uElev) * cos(uAzim));
   vec3 fwd = normalize(-camPos);
-  vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+  // world "up" degenerates exactly over a pole; the app limits elevation to ~85°, this is just a safety net
+  vec3 worldUp = abs(fwd.y) > 0.9999 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+  vec3 right = normalize(cross(fwd, worldUp));
   vec3 up = cross(right, fwd);
   vec2 uv = (gl_FragCoord.xy - uCenter) / (0.5 * uResolution.y);
   vec3 dir = normalize(fwd + (uv.x * right + uv.y * up) * uTanHalf);
@@ -140,7 +150,7 @@ void main() {
     // adaptive step: fine near the hole, coarse far away
     float dt = clamp(0.06 * r * r / (r + 4.0), 0.03, 1.2);
     vec3 prev = pos;
-    vec3 acc = -1.5 * h2 * pos / pow(r, 5.0);
+    vec3 acc = -1.5 * uGravity * h2 * pos / pow(r, 5.0);   // uGravity scales how much light bends
     vel += acc * dt;
     pos += vel * dt;
 
@@ -160,9 +170,13 @@ void main() {
     col += trans * sky(normalize(vel));
     // Photon ring: rays whose impact parameter b is just above the critical b_c = 3√3/2 skimmed the
     // photon sphere and circled the hole before escaping. b = |p × v| is conserved, so this is exact and smooth.
+    // With bending scaled by g, the photon sphere sits at r = 1.5g and the critical impact parameter is
+    // b_c = (3√3/2)·g. Below g = 2/3 the photon sphere is inside the horizon, so there is no ring at all:
+    // the shadow edge is then just the horizon, at b = 1/√(1−g).
     float b = sqrt(h2);
-    float rd = (b - 2.598) / 0.06;
-    float ring = exp(-rd * rd);
+    float bRing = uGravity >= 0.6667 ? 2.598 * uGravity : inversesqrt(max(1.0 - uGravity, 1e-3));
+    float rd = (b - bRing) / 0.06;
+    float ring = exp(-rd * rd) * smoothstep(0.55, 0.8, uGravity);
     float side = 0.55 + 0.45 * (1.0 - smoothstep(-0.6, 0.6, uv.x / max(length(uv), 1e-4))); // Doppler: brighter where gas approaches
     col += trans * vec3(1.0, 0.8, 0.58) * ring * side * 1.35;
   }

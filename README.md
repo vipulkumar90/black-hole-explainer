@@ -17,13 +17,21 @@ The gas moving toward you looks brighter (Doppler beaming), and a thin photon ri
 - Gravitational lensing and the glowing accretion disk, rendered live on the GPU
 - Time dilation: how much slower your clock ticks near the edge
 - Spaghettification, real black holes (Sgr A*, M87*), Hawking radiation, and common myths
-- A free **sandbox** with mass, distance and camera controls
+- A free **sandbox** to fly around the black hole (mass and disk controls coming)
+
+## The sandbox
+Open **Sandbox** in the top bar to get the black hole to yourself:
+- **Drag** to orbit, including underneath the disk and over its pole, where the disk shows face-on.
+- **Pinch or scroll** to zoom, and **double-tap or double-click** to reset. Keyboard: arrow keys orbit, `+`/`−` zoom, `0` resets.
+- The **Light bending** slider scales how strongly gravity bends light. At 0% light travels straight: the disk
+  is a flat ring and the shadow shrinks to the real event horizon. Turn it up and the far side lifts over the top;
+  past about two thirds, light can orbit and the photon ring appears.
 
 Available in **English and 日本語**, in **light and dark** mode, and built for **phone, tablet and
 desktop** with touch controls (drag to orbit, pinch to zoom).
 
 ## Tech
-React · TypeScript · Vite · Three.js / React Three Fiber · GLSL · GSAP · react-i18next · GitHub Pages
+React · TypeScript · Vite · WebGL2 + GLSL (no 3D library) · react-i18next · Vitest · GitHub Pages
 
 ## How the code is organised
 ```
@@ -33,7 +41,9 @@ src/
 ├── components/            UI pieces: TopBar, ChapterRail, ChapterSheet, toggles, SceneBackdrop
 ├── scene/                 the black hole renderer
 │   ├── blackhole.frag.glsl   GPU shader: traces each pixel's light ray around the black hole
-│   ├── BlackHoleRenderer.ts  WebGL2 setup, animation loop, adaptive quality, pause/resume
+│   ├── BlackHoleRenderer.ts  WebGL2 setup, animation loop, adaptive quality, pause/resume, context loss
+│   ├── camera.ts             orbit camera math (limits, zoom, smooth easing), unit-tested
+│   ├── useOrbitControls.ts   drag / pinch / wheel / keyboard controls for the sandbox
 │   └── view.ts               camera framing shared by the shader and the HTML callouts
 ├── physics/               pure, unit-tested formulas (event horizon, time dilation, tides, Hawking…)
 ├── content/chapters.ts    chapter order, used by the rail, the menu and the story
