@@ -17,7 +17,7 @@ describe('stretchInG', () => {
   it('falls off as 1/x³', () => {
     expect(stretchInG(mass('stellar'), 2)).toBeCloseTo(stretchInG(mass('stellar'), 1) / 8, 2)
   })
-  it('you need to stay ~1000 horizon radii from a 10-Sun hole to feel under 0.1 g', () => {
+  it('you need to stay several hundred (~570) horizon radii from a 10-Sun hole to feel under 0.1 g', () => {
     expect(stretchInG(mass('stellar'), 1000)).toBeLessThan(0.1)
     expect(stretchInG(mass('stellar'), 100)).toBeGreaterThan(0.1)
   })

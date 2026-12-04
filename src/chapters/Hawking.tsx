@@ -33,6 +33,7 @@ export function Hawking() {
           value={pos}
           min={0}
           max={STEPS}
+          step={50}
           onChange={setPos}
           valueText={formatMass(mass, lang)}
           describedBy="hawking-note"

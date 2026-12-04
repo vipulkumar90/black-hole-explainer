@@ -27,7 +27,7 @@ export function Slider({ id, label, value, min, max, step = 1, onChange, valueTe
     <div className="control">
       <div className="control__head">
         <label htmlFor={id}>{label}</label>
-        <output htmlFor={id} className="tabular">
+        <output htmlFor={id} className="tabular" role="none">
           {valueText}
         </output>
       </div>
