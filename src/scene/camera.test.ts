@@ -4,12 +4,15 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  capWheelFactor,
   clampOrbit,
   DEFAULT_ORBIT,
   DIST_MAX,
   DIST_MIN,
   EL_LIMIT,
   orbitFromDrag,
+  wheelZoomFactor,
+  WHEEL_MAX_STEP,
   orbitsClose,
   stepTowards,
   wrapAngle,
@@ -99,5 +102,40 @@ describe('stepTowards', () => {
     const to: Orbit = { az: -Math.PI + 0.02, el: 0, dist: 20 }
     const mid = stepTowards(from, to, 0.05)
     expect(Math.abs(mid.az)).toBeGreaterThan(Math.PI - 0.03)
+  })
+})
+
+describe('wheel zoom (one notch must be a small step on every device)', () => {
+  it('one notch of 100 px is about 6%, in the right direction', () => {
+    expect(wheelZoomFactor(100)).toBeCloseTo(1.062, 2)
+    expect(wheelZoomFactor(-100)).toBeCloseTo(1 / 1.062, 2)
+    expect(wheelZoomFactor(120)).toBeLessThan(1.08)
+  })
+  it('one huge event is capped at two notches', () => {
+    expect(wheelZoomFactor(400)).toBe(wheelZoomFactor(200))
+    expect(wheelZoomFactor(-5000)).toBe(wheelZoomFactor(-200))
+    expect(wheelZoomFactor(400)).toBeLessThan(1.14)
+  })
+  it('lines (Firefox) match pixels: 3 lines is about one notch', () => {
+    expect(wheelZoomFactor(3, 1)).toBeCloseTo(wheelZoomFactor(100, 0), 2)
+  })
+  it('bad numbers do nothing', () => {
+    expect(wheelZoomFactor(NaN)).toBe(1)
+    expect(wheelZoomFactor(Infinity)).toBe(1)
+    expect(wheelZoomFactor(0)).toBe(1)
+  })
+  it('a burst in one frame is capped, in both directions', () => {
+    let f = 1
+    for (let i = 0; i < 20; i++) f *= wheelZoomFactor(100)
+    expect(capWheelFactor(f)).toBeCloseTo(1 + WHEEL_MAX_STEP, 10)
+    expect(capWheelFactor(1 / f)).toBeCloseTo(1 / (1 + WHEEL_MAX_STEP), 10)
+    expect(capWheelFactor(1.03)).toBe(1.03)
+  })
+  it('never leaves the distance range, however long you scroll', () => {
+    let o: Orbit = { ...DEFAULT_ORBIT }
+    for (let i = 0; i < 500; i++) o = zoomBy(o, capWheelFactor(wheelZoomFactor(-300)))
+    expect(o.dist).toBe(DIST_MIN)
+    for (let i = 0; i < 500; i++) o = zoomBy(o, capWheelFactor(wheelZoomFactor(300)))
+    expect(o.dist).toBe(DIST_MAX)
   })
 })

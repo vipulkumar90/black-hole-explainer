@@ -54,6 +54,70 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   )
 }
 
+// ---- sandbox: one mouse-wheel notch is a small zoom step (regression: it used to jump to the end of the range)
+{
+  const p = await newPage()
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  const dist = async () => {
+    const t = await p.evaluate(() => document.querySelector('.readouts dd')?.textContent ?? '')
+    return parseFloat(t.replace(/[^\d.]/g, ''))
+  }
+  // wait until the readout stops changing (slow software rendering can delay the frame that applies the zoom)
+  const settle = async (from = NaN) => {
+    let last = -1
+    for (let i = 0; i < 60; i++) {
+      await p.waitForTimeout(150)
+      const d = await dist()
+      if (d === last && d !== from) return d // stable, and (when given) moved away from the old value
+      last = d
+    }
+    return last
+  }
+  const stage = p.locator('.sandbox__view')
+  await stage.hover()
+  const start = await dist()
+  for (const [delta, mode] of [
+    [100, 'px'],
+    [120, 'px'],
+    [400, 'px'],
+    [3, 'lines'],
+  ]) {
+    await p.evaluate(() => document.querySelector('.sandbox__reset')?.click())
+    const before = await settle()
+    await p.evaluate(
+      ([d, m]) => {
+        document
+          .querySelector('.sandbox__view')
+          .dispatchEvent(
+            new WheelEvent('wheel', { deltaY: d, deltaMode: m === 'lines' ? 1 : 0, bubbles: true, cancelable: true }),
+          )
+      },
+      [delta, mode],
+    )
+    const after = await settle(before)
+    check(
+      `wheel: one ${delta} ${mode} event changes the distance by under 15%`,
+      after > before && after / before < 1.15,
+      `${before} to ${after}`,
+    )
+  }
+  // a burst of 30 events in one frame is still bounded
+  await p.evaluate(() => document.querySelector('.sandbox__reset')?.click())
+  const b0 = await settle()
+  await p.evaluate(() => {
+    const el = document.querySelector('.sandbox__view')
+    for (let i = 0; i < 30; i++)
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }))
+  })
+  const b1 = await settle(b0)
+  check(
+    'wheel: a burst of 30 events in one frame moves at most 13%',
+    b1 / b0 < 1.13 && b1 > b0,
+    `${b0} to ${b1} (start ${start})`,
+  )
+  await p.close()
+}
+
 // ---- sandbox: Feed it a star
 {
   const p = await newPage()

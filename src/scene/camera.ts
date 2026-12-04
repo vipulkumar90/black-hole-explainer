@@ -49,6 +49,32 @@ export function zoomBy(o: Orbit, factor: number): Orbit {
   return clampOrbit({ ...o, dist: o.dist * factor })
 }
 
+/** One wheel "notch" in pixels. Browsers report ~100 on Windows/Linux, 120 on some mice, 3 lines in Firefox. */
+const WHEEL_NOTCH_PX = 100
+/** Zoom per notch (6%): the range is only 7 to 60, so a notch must be a small, predictable step on every device. */
+const WHEEL_ZOOM_PER_NOTCH = 0.06
+/** Largest zoom change applied in one frame, however many wheel events arrived (a free-spin flick sends a burst). */
+export const WHEEL_MAX_STEP = 0.12
+
+/**
+ * Wheel movement → a distance factor (> 1 moves away). Lines and pages are converted to pixels, then the amount is
+ * capped at 2 notches, so one fast event (some devices report 400 or more) cannot fling the camera across the range.
+ * `deltaMode` is the DOM value: 0 pixels, 1 lines, 2 pages.
+ */
+export function wheelZoomFactor(delta: number, deltaMode = 0): number {
+  if (!Number.isFinite(delta)) return 1
+  const px = delta * (deltaMode === 1 ? 33 : deltaMode === 2 ? 400 : 1) // 3 lines ≈ one notch
+  const notches = Math.max(-2, Math.min(2, px / WHEEL_NOTCH_PX))
+  return Math.exp(notches * WHEEL_ZOOM_PER_NOTCH)
+}
+
+/** Limit a summed per-frame zoom factor to ±WHEEL_MAX_STEP (as a ratio in either direction). */
+export function capWheelFactor(factor: number): number {
+  const lo = 1 / (1 + WHEEL_MAX_STEP)
+  const hi = 1 + WHEEL_MAX_STEP
+  return Math.max(lo, Math.min(hi, factor))
+}
+
 /**
  * Ease `current` toward `target` by a frame-rate independent amount: fraction 1 − e^(−k·dt) per frame.
  * Azimuth eases the short way round the circle. dt is in seconds.

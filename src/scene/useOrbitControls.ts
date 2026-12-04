@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { DEFAULT_ORBIT, clampOrbit, orbitFromDrag, zoomBy, type Orbit } from './camera'
+import { DEFAULT_ORBIT, capWheelFactor, clampOrbit, orbitFromDrag, wheelZoomFactor, zoomBy, type Orbit } from './camera'
 
 const DOUBLE_TAP_MS = 300 // max gap between two taps
 const TAP_MS = 250 // a press longer than this is a hold or a drag, not a tap
@@ -86,11 +86,21 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
       } else lastTap.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
     }
 
+    // Wheel events can arrive many times per frame (free-spin wheels, trackpads). Multiply them up and apply the
+    // result once per frame, capped, so a flick is a smooth bounded zoom instead of a jump to the end of the range.
+    let wheelFactor = 1
+    let wheelFrame = 0
+    const flushWheel = () => {
+      wheelFrame = 0
+      const f = capWheelFactor(wheelFactor)
+      wheelFactor = 1
+      setOrbit((o) => zoomBy(o, f))
+    }
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) return // Ctrl+wheel (and trackpad pinch) stays browser zoom
       e.preventDefault() // zoom the black hole, not the page
-      const lines = e.deltaMode === 1 ? 16 : 1 // Firefox reports lines
-      setOrbit((o) => zoomBy(o, Math.exp(e.deltaY * lines * 0.0015)))
+      wheelFactor *= wheelZoomFactor(e.deltaY, e.deltaMode)
+      if (!wheelFrame) wheelFrame = requestAnimationFrame(flushWheel)
       touched()
     }
 
@@ -127,6 +137,7 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
       el.removeEventListener('pointerup', onUp)
       el.removeEventListener('pointercancel', onUp)
       el.removeEventListener('wheel', onWheel)
+      cancelAnimationFrame(wheelFrame)
       el.removeEventListener('keydown', onKey)
     }
   }, [stage, reset])
