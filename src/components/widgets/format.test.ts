@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { M_SUN } from '../../physics/constants'
-import { formatLength, formatMass, formatNumber, formatPercent, formatSci } from './format'
+import { formatDuration, formatLength, formatMass, formatNumber, formatPercent, formatSci } from './format'
 import { fromSlider, toSlider } from './logSlider'
 
 describe('formatSci', () => {
@@ -47,6 +47,19 @@ describe('formatPercent', () => {
   })
   it('shows exactly 100% at the speed of light despite rounding error', () => {
     expect(formatPercent(0.9999999999, 'en')).toBe('100%')
+  })
+})
+
+describe('formatDuration', () => {
+  it('picks a readable unit', () => {
+    expect(formatDuration(30, 'en')).toBe('30 seconds')
+    expect(formatDuration(3600, 'en')).toBe('1 hour')
+    expect(formatDuration(3600 * 1000, 'en')).toBe('42 days')
+    expect(formatDuration(86400 * 365.25 * 3, 'en')).toBe('3 years')
+  })
+  it('uses scientific notation for astronomically long times and handles infinity', () => {
+    expect(formatDuration(2e67 * 365.25 * 86400, 'en')).toMatch(/^2 × 10⁶⁷ year/)
+    expect(formatDuration(Infinity, 'en')).toBe('∞')
   })
 })
 

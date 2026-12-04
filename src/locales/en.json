@@ -145,7 +145,20 @@
     },
     "time": {
       "title": "Time slows down",
-      "teaser": "The closer you hover, the slower your clock ticks compared to Earth’s."
+      "teaser": "The closer you hover, the slower your clock ticks compared to Earth’s.",
+      "body": "Gravity slows time. A clock deep in a gravitational well ticks more slowly than one far away. GPS satellites already have to correct for a small version of this, about 38 microseconds a day. Near a black hole the effect is enormous. For something hovering just above the horizon, the clock rate sinks toward zero, so a far-away watcher sees its time all but freeze.",
+      "widget": {
+        "far": "Far away",
+        "near": "Hovering near the hole",
+        "distance": "Distance, in horizon radii",
+        "rate": "Near clock speed",
+        "hour": "One hour there lasts",
+        "stage": {
+          "far": "Far from the hole, the two clocks agree almost exactly.",
+          "mid": "Gravity is now noticeably slowing the near clock.",
+          "near": "Close to the horizon the near clock crawls. To a far-away watcher, anything reaching the horizon seems to freeze."
+        }
+      }
     },
     "falling": {
       "title": "Falling in",

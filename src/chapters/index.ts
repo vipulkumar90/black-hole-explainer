@@ -11,6 +11,7 @@ import { Escape } from './Escape'
 import { Formation } from './Formation'
 import { Horizon } from './Horizon'
 import { Lensing } from './Lensing'
+import { Time } from './Time'
 
 export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   escape: Escape,
@@ -18,4 +19,5 @@ export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   horizon: Horizon,
   lensing: Lensing,
   disk: Disk,
+  time: Time,
 }

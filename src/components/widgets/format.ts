@@ -46,6 +46,30 @@ export function formatPercent(fraction: number, lang: string): string {
   return `${formatNumber(p, lang, frac)}%`
 }
 
+/**
+ * A time in seconds as seconds, minutes, hours, days or years (whichever reads best), with the unit name in
+ * the reader's language via Intl. Beyond a million years it switches to scientific notation.
+ */
+export function formatDuration(seconds: number, lang: string): string {
+  if (!Number.isFinite(seconds)) return '∞'
+  const unit = (v: number, u: string) =>
+    new Intl.NumberFormat(lang, {
+      style: 'unit',
+      unit: u,
+      unitDisplay: 'long',
+      maximumFractionDigits: v < 10 ? 1 : 0,
+    }).format(v)
+  const DAY = 86400
+  const YEAR = 365.25 * DAY
+  if (seconds < 60) return unit(seconds, 'second')
+  if (seconds < 3600) return unit(seconds / 60, 'minute')
+  if (seconds < DAY) return unit(seconds / 3600, 'hour')
+  if (seconds < YEAR) return unit(seconds / DAY, 'day')
+  const years = seconds / YEAR
+  if (years < 1e6) return unit(years, 'year')
+  return `${formatSci(years, lang)} ${new Intl.NumberFormat(lang, { style: 'unit', unit: 'year', unitDisplay: 'long' }).formatToParts(2).find((p) => p.type === 'unit')?.value ?? 'years'}`
+}
+
 /** A length in metres as mm, m, km or AU, or scientific metres when tiny. */
 export function formatLength(m: number, lang: string): string {
   if (!(m > 0) || !Number.isFinite(m)) return `${formatSci(m, lang)} m`
