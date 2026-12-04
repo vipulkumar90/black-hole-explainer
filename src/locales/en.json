@@ -228,7 +228,34 @@
     },
     "myths": {
       "title": "Myths vs facts",
-      "teaser": "They don’t suck everything in like a cosmic vacuum cleaner. Let’s clear up the rest."
+      "teaser": "They don’t suck everything in like a cosmic vacuum cleaner. Let’s clear up the rest.",
+      "body": "Black holes are strange enough without the folklore. Tap each myth to see what is actually true.",
+      "widget": {
+        "myth": "Myth",
+        "fact": "Fact:",
+        "items": {
+          "vacuum": {
+            "myth": "Black holes suck up everything around them.",
+            "fact": "Far from the horizon, a black hole pulls just like any other object of the same mass. If the Sun became a black hole of the same mass, the planets would keep orbiting as before."
+          },
+          "escape": {
+            "myth": "Nothing can ever escape a black hole.",
+            "fact": "Only what crosses the event horizon is trapped. Outside it, light and matter can orbit, escape, or stream away in jets, and that is the glow we photograph."
+          },
+          "hole": {
+            "myth": "A black hole is a hole in space.",
+            "fact": "It is a region where a huge mass is packed so tightly that the escape speed beats the speed of light. The event horizon is a one-way boundary, not a hole."
+          },
+          "crushed": {
+            "myth": "You would be torn apart the moment you reach the horizon.",
+            "fact": "That depends on the size. Near a small black hole, yes. But at the horizon of a supermassive one, the tidal stretch is gentle, and you would feel nothing special."
+          },
+          "unseen": {
+            "myth": "Nobody has ever seen a black hole.",
+            "fact": "Telescopes have imaged the glowing gas around two of them, M87* in 2019 and Sagittarius A* in 2022, and LIGO has heard black holes merge since 2015."
+          }
+        }
+      }
     }
   },
   "chapter": {

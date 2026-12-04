@@ -190,3 +190,50 @@
 .clock__pin {
   fill: var(--text);
 }
+
+/* ---------- Myths (disclosure list) ---------- */
+.myths {
+  gap: 0;
+}
+.myth {
+  border-bottom: 1px solid var(--hairline);
+}
+.myth summary {
+  display: grid;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 500;
+}
+.myth summary::-webkit-details-marker {
+  display: none;
+}
+.myth summary::after {
+  content: '+';
+  position: absolute;
+  inset-inline-end: 0;
+}
+.myth[open] summary::after {
+  content: '\2212';
+}
+.myth summary {
+  position: relative;
+  padding-inline-end: var(--space-6);
+}
+.myth__label {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-weight: 400;
+}
+.myth p {
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.55;
+}
+.myth p strong {
+  color: var(--accent);
+  font-weight: 600;
+}

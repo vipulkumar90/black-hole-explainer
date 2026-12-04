@@ -13,6 +13,7 @@ import { Formation } from './Formation'
 import { Hawking } from './Hawking'
 import { Horizon } from './Horizon'
 import { Lensing } from './Lensing'
+import { Myths } from './Myths'
 import { Real } from './Real'
 import { Time } from './Time'
 
@@ -26,4 +27,5 @@ export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   falling: Falling,
   real: Real,
   hawking: Hawking,
+  myths: Myths,
 }
