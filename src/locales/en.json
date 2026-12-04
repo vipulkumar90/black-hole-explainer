@@ -291,7 +291,8 @@
   "footer": {
     "madeBy": "Built by Vipul Kumar",
     "source": "Source on GitHub",
-    "quiz": "Quiz"
+    "quiz": "Quiz",
+    "sources": "Sources"
   },
   "scene": {
     "alt": "A black hole rendered live: a dark shadow ringed by a thin bright circle, with a glowing disk of gas that appears to wrap over and under it.",
@@ -416,5 +417,53 @@
     "again": "Try again",
     "backToStory": "Back to the story",
     "cta": "Test yourself with a short quiz"
+  },
+  "sources": {
+    "title": "Sources and credits",
+    "lede": "The numbers in this explainer come from published measurements and standard physics. Here is where, and what the page simplifies.",
+    "factsTitle": "Where the facts come from",
+    "newTab": "(opens in a new tab)",
+    "items": {
+      "sgrA": {
+        "title": "MIT News: first image of the black hole at the centre of the Milky Way (2022)",
+        "note": "Sagittarius A*: about 4.3 million Suns, about 27,000 light-years away; image released on 12 May 2022."
+      },
+      "m87": {
+        "title": "Event Horizon Telescope Collaboration: First M87 results, paper I (2019)",
+        "note": "M87*: 6.5 ± 0.7 billion Suns, at 16.8 Mpc (about 55 million light-years); the first image of a black hole."
+      },
+      "gw150914": {
+        "title": "LIGO Scientific Collaboration: GW150914 science summary",
+        "note": "The first gravitational waves detected, on 14 September 2015: black holes of about 36 and 29 Suns merging into one of about 62."
+      },
+      "hawking": {
+        "title": "S. W. Hawking, “Black hole explosions?”, Nature 248 (1974)",
+        "note": "The original paper on Hawking radiation. The temperature and lifetime formulas used in the story follow from it."
+      },
+      "codata": {
+        "title": "NIST: CODATA recommended values of the fundamental constants",
+        "note": "G, c, ħ and k_B (2018 values)."
+      },
+      "iau": {
+        "title": "IAU 2015 Resolution B3: nominal solar and planetary values",
+        "note": "The Sun's and Earth's mass parameters and the Sun's radius."
+      }
+    },
+    "approxTitle": "What this page simplifies",
+    "approxLede": "Good explanations leave things out. These are the choices to know about.",
+    "approx": {
+      "picture": "The picture is a non-rotating (Schwarzschild) black hole drawn live. Light bending follows the real equations, but the disk's brightness and colours are an artistic model, not a simulation of real gas. Real black holes usually spin.",
+      "remnants": "The star-mass cut-offs for white dwarfs, neutron stars and black holes are rough. The real values shift with a star's composition, rotation and companions.",
+      "tidal": "The stretching in “Falling in” uses the Newtonian estimate 2GML/r³. Close to a horizon the exact relativistic value differs by a modest factor, not by orders of magnitude.",
+      "hawking": "Evaporation times count only photon emission and ignore other particles. Evaporation also assumes the black hole is alone in space.",
+      "gps": "The 38 microseconds a day for GPS satellites is the net of two effects: about 45 µs faster from weaker gravity, and about 7 µs slower from orbital speed."
+    },
+    "creditsTitle": "Credits",
+    "credits": {
+      "made": "Designed and built by Vipul Kumar.",
+      "fonts": "Typefaces: Space Grotesk, Inter Tight and Zen Kaku Gothic New, served by Google Fonts under the SIL Open Font License.",
+      "tech": "Built with React, TypeScript, Vite, i18next and react-router. The black hole is drawn with raw WebGL2.",
+      "original": "The shader, the text and the widgets are original. No third-party images are used."
+    }
   }
 }

@@ -1,0 +1,37 @@
+/* Sources and credits */
+.sources__list,
+.sources__plain {
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-5) 0;
+  padding: 0;
+  list-style: none;
+}
+.sources__list li {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--hairline);
+}
+.sources__list a {
+  color: var(--text);
+  font-weight: 500;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.sources__list span,
+.sources__intro {
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.6;
+}
+.sources__intro {
+  margin-top: var(--space-3);
+}
+.sources__plain li {
+  max-width: 42rem;
+  line-height: 1.65;
+}
+:lang(ja) .sources__plain li {
+  line-height: 1.9;
+}

@@ -80,3 +80,8 @@
 .doc [tabindex='-1']:focus-visible {
   outline: none;
 }
+.doc__title,
+.doc__h2,
+.quiz__q {
+  text-wrap: balance;
+}

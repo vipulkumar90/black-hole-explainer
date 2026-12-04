@@ -13,6 +13,7 @@ import { HashRouter, Link, Route, Routes, useLocation } from 'react-router'
 import { TopBar } from './components/TopBar'
 import { useActiveChapter } from './hooks/useActiveChapter'
 import { QuizPage } from './pages/QuizPage'
+import { SourcesPage } from './pages/SourcesPage'
 import { SandboxPage } from './pages/SandboxPage'
 import { StoryPage } from './pages/StoryPage'
 import './styles/layout.css'
@@ -39,6 +40,7 @@ function Shell() {
           <Route path="/" element={<StoryPage active={active} />} />
           <Route path="/sandbox" element={<SandboxPage />} />
           <Route path="/quiz" element={<QuizPage />} />
+          <Route path="/sources" element={<SourcesPage />} />
           <Route path="*" element={<StoryPage active={active} />} />
         </Routes>
       </main>
@@ -46,6 +48,7 @@ function Shell() {
         <footer className="footer">
           <span>{t('footer.madeBy')}</span>
           <Link to="/quiz">{t('footer.quiz')}</Link>
+          <Link to="/sources">{t('footer.sources')}</Link>
           <a href="https://github.com/vipulkumar90/black-hole-explainer">{t('footer.source')}</a>
         </footer>
       )}
