@@ -9,12 +9,16 @@
  * Used by StoryPage (fixed, full screen) and SandboxPage (inside the stage).
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BlackHoleRenderer } from '../scene/BlackHoleRenderer'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
 import { useMediaQuery } from '../hooks/useMediaQuery'
+import type { StarPhase } from '../scene/starFeed'
 import { PLATE_BREAKPOINT, computeView, project, type SceneVariant, type View } from '../scene/view'
+
+/** What a parent can ask the scene to do (sandbox: the "Feed it a star" effect). */
+export type SceneHandle = { feedStar: () => void; stopStar: () => void }
 import './SceneBackdrop.css'
 
 /** Below this the labels would collide with the screen edge; the caption carries the explanation instead. */
@@ -45,6 +49,10 @@ type Props = {
   paused?: boolean
   /** Story on a phone, reading a chapter: shrink to a strip under the top bar that stays above the scrolling text. */
   peek?: boolean
+  /** Filled with the scene's controls once it is running (null again when it is torn down). */
+  handleRef?: RefObject<SceneHandle | null>
+  /** Sandbox: told the star effect's phase while it runs, and null when it ends. */
+  onStarPhase?: (phase: StarPhase | null) => void
 }
 
 export function SceneBackdrop({
@@ -55,6 +63,8 @@ export function SceneBackdrop({
   doppler = 1,
   paused = false,
   peek = false,
+  handleRef,
+  onStarPhase,
 }: Props) {
   const { t } = useTranslation()
   const wrap = useRef<HTMLDivElement>(null)
@@ -66,6 +76,10 @@ export function SceneBackdrop({
   const dopplerRef = useRef(doppler)
   const pausedRef = useRef(paused)
   const peekRef = useRef(peek)
+  const starPhaseRef = useRef(onStarPhase) // latest callback, so the renderer is not re-created when it changes
+  useEffect(() => {
+    starPhaseRef.current = onStarPhase
+  }, [onStarPhase])
   const [shifted, setShifted] = useState(false) // true after the first peek change: from then on, fade between layouts
   const syncRef = useRef<() => void>(() => {})
   const measureRef = useRef<() => void>(() => {}) // re-frames the hole for the element's current size and layout
@@ -118,6 +132,8 @@ export function SceneBackdrop({
     renderer.setGravity(gravityRef.current, true)
     renderer.setDoppler(dopplerRef.current, true)
     rendererRef.current = renderer
+    renderer.setStarListener((p) => starPhaseRef.current?.(p))
+    if (handleRef) handleRef.current = { feedStar: () => renderer.feedStar(), stopStar: () => renderer.stopStar() }
 
     const measure = () => {
       const width = el.clientWidth
@@ -155,11 +171,12 @@ export function SceneBackdrop({
       io.disconnect()
       document.removeEventListener('visibilitychange', sync)
       rendererRef.current = null
+      if (handleRef) handleRef.current = null
       syncRef.current = () => {}
       measureRef.current = () => {}
       renderer.dispose()
     }
-  }, [variant, reducedMotion])
+  }, [variant, reducedMotion, handleRef])
 
   const callouts = showCallouts && view && webgl && innerWidth >= CALLOUT_MIN_WIDTH
 

@@ -22,7 +22,7 @@ The gas moving toward you looks brighter (Doppler beaming), and a thin photon ri
 - Time dilation: how much slower your clock ticks near the edge
 - Spaghettification, real black holes (Sgr A*, M87*, GW150914), Hawking radiation, and common myths
 - Tap-for-definition glossary terms, a 9-question **quiz**, and a **sources and credits** page (what is measured, what is simplified)
-- A free **sandbox** to fly around the black hole and turn gravity's grip on light up and down
+- A free **sandbox** to fly around the black hole, turn gravity's grip on light up and down, and **feed it a star** (watch a Sun-like star get stretched and torn apart)
 
 ## The sandbox
 Open **Sandbox** in the top bar to get the black hole to yourself:

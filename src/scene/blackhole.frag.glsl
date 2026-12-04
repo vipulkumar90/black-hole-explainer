@@ -18,6 +18,15 @@ uniform int uSteps;        // max integration steps (quality tier)
 uniform float uGrain;      // film grain amount
 uniform float uPixelAngle; // angular size of one render pixel (rad)
 
+// "Feed it a star" (sandbox): a star and the stream torn off it, as glowing Gaussian blobs the light rays pass through.
+// Off (uBlobN = 0, uDiskGain = 1) the picture is exactly the one without this feature.
+const int MAX_BLOBS = 12;
+uniform int uBlobN;              // how many blobs are active
+uniform vec4 uBlobA[MAX_BLOBS];  // xyz = position (r_s units), w = radius (Gaussian sigma-ish)
+uniform vec3 uBlobB[MAX_BLOBS];  // colour * peak brightness (path-integrated through the blob centre)
+uniform vec4 uBlobBound;         // sphere (xyz centre, w radius) around all blobs: rays that miss it skip the blob loop
+uniform float uDiskGain;         // multiplies the disk's light (the flare after the star is eaten); 1 = normal
+
 out vec4 outColor;
 
 const float DISK_IN = 3.0;   // innermost stable circular orbit = 3 r_s
@@ -125,6 +134,32 @@ vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+// Light picked up by a ray segment a→b passing through the blobs. For each blob: the Gaussian's path integral along
+// the segment = exp(-d²/s²) (d = closest distance of the line to the centre) times the share of the Gaussian's
+// chord that lies inside the segment (erf, approximated with tanh). Exact for any step length, so a big far-away
+// step can't skip over a small star.
+vec3 blobLight(vec3 a, vec3 b) {
+  vec3 seg = b - a;
+  float len = length(seg);
+  if (len < 1e-5) return vec3(0.0);
+  vec3 u = seg / len;
+  vec3 mid = 0.5 * (a + b);
+  vec3 sum = vec3(0.0);
+  for (int k = 0; k < MAX_BLOBS; k++) {
+    if (k >= uBlobN) break;
+    vec4 blob = uBlobA[k];
+    float s = blob.w;
+    vec3 c = blob.xyz - a;
+    if (dot(blob.xyz - mid, blob.xyz - mid) > (0.5 * len + 3.0 * s) * (0.5 * len + 3.0 * s)) continue; // cheap reject
+    float t = dot(c, u);                       // where the line passes closest, measured from a
+    float d2 = dot(c, c) - t * t;              // squared closest distance
+    if (d2 > 9.0 * s * s) continue;
+    float cover = 0.5 * (tanh(1.2 * (len - t) / s) - tanh(1.2 * (-t) / s));
+    sum += uBlobB[k] * exp(-d2 / (s * s)) * cover;
+  }
+  return sum;
+}
+
 void main() {
   // camera
   // camera on a sphere around the hole, always looking at the centre
@@ -159,10 +194,11 @@ void main() {
     if (prev.y * pos.y < 0.0) {
       vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
       vec4 d = diskSample(hit, normalize(vel));
-      col += trans * d.rgb * d.a;
+      col += trans * d.rgb * uDiskGain * d.a;
       trans *= 1.0 - d.a;
       if (trans < 0.02) break;
     }
+    if (uBlobN > 0 && distance(0.5 * (prev + pos), uBlobBound.xyz) < uBlobBound.w + 0.5 * dt) col += trans * blobLight(prev, pos);
     if (length(pos) < 1.0) { captured = true; break; }
     if (r > ESCAPE_R && dot(pos, vel) > 0.0) break;
   }

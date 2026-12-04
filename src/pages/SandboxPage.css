@@ -189,3 +189,46 @@
     padding-top: var(--space-6);
   }
 }
+
+/* "Feed it a star": a pill in the stage's top-right corner with a live caption under it. It sits beside the
+   interactive layer (not inside it), so pressing it never starts a drag. */
+.sandbox__star {
+  position: absolute;
+  top: var(--space-3);
+  right: max(var(--space-4), var(--safe-right));
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+  max-width: min(22rem, calc(100% - 9rem));
+}
+.sandbox__star-btn {
+  min-height: var(--tap);
+  padding: 0 var(--space-5);
+  border: 1px solid #e9e6df;
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.45);
+  color: #e9e6df; /* the stage is always dark, whatever the page theme */
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out);
+}
+.sandbox__star-btn:hover {
+  background: #e9e6df;
+  color: #07080c;
+}
+.sandbox__star-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-ui);
+  background: rgb(0 0 0 / 0.55);
+  color: #e9e6df;
+  font-size: var(--step--1);
+  line-height: 1.45;
+  text-align: right;
+  text-wrap: balance;
+}
+.sandbox__star-note:empty {
+  display: none;
+}

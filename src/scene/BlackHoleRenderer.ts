@@ -8,11 +8,13 @@
  *  - the animation loop, with a 30 fps cap on touch devices to save battery
  *  - the camera: callers set a *target* orbit; each frame eases toward it (see camera.ts)
  *  - the "quality governor", which lowers render resolution when frames are slow and raises it back
+ *  - the optional "Feed it a star" effect (feedStar): runs the starFeed choreography and uploads its glowing blobs
  */
 
 import fragSrc from './blackhole.frag.glsl?raw'
 import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
 import { showHud } from './hud'
+import { MAX_BLOBS, STAR_FEED_POSES, starFeedFrame, type StarFeedFrame, type StarPhase } from './starFeed'
 import type { View } from './view'
 
 /** localStorage key: how many pixels per frame this device kept up with last time (see adapt). */
@@ -44,6 +46,11 @@ const UNIFORMS = [
   'uSteps',
   'uGrain',
   'uPixelAngle',
+  'uBlobN',
+  'uBlobA',
+  'uBlobB',
+  'uBlobBound',
+  'uDiskGain',
 ] as const
 
 type Options = {
@@ -82,6 +89,17 @@ export class BlackHoleRenderer {
   private gravityTarget = 1
   private doppler = 1 // Doppler beaming strength, eased like gravity
   private dopplerTarget = 1
+
+  // "Feed it a star": the blobs the shader draws, and where we are in the choreography
+  private starStart = -1 // rAF time when the button was pressed; -1 = not running
+  private starPose = -1 // reduced motion: which still pose is showing; -1 = none
+  private blobN = 0
+  private blobA = new Float32Array(MAX_BLOBS * 4) // xyz position, radius
+  private blobB = new Float32Array(MAX_BLOBS * 3) // colour times brightness
+  private blobBound = new Float32Array(4) // centre and radius of a sphere around all blobs
+  private diskGain = 1
+  private starPhase: StarPhase | null = null
+  private starListener: ((phase: StarPhase | null) => void) | null = null
 
   // quality governor
   private scale: number
@@ -258,6 +276,65 @@ export class BlackHoleRenderer {
     this.requestDraw()
   }
 
+  /** Called with the current phase while the star effect runs, and with null when it ends or is stopped. */
+  setStarListener(cb: ((phase: StarPhase | null) => void) | null) {
+    this.starListener = cb
+  }
+
+  /**
+   * Start the "Feed it a star" effect (or, under reduced motion, step to the next still picture: the stills are
+   * STAR_FEED_POSES, and after the last one the effect clears). Starting again while it runs restarts it.
+   */
+  feedStar() {
+    if (this.opts.reducedMotion) {
+      this.starPose++
+      if (this.starPose >= STAR_FEED_POSES.length) return this.stopStar()
+      this.applyStar(starFeedFrame(STAR_FEED_POSES[this.starPose]))
+      this.requestDraw()
+      return
+    }
+    this.starStart = performance.now()
+    this.applyStar(starFeedFrame(0))
+    if (this.running) return
+    this.requestDraw() // paused: at least show the first frame
+  }
+
+  /** Remove the star and its stream and put the disk back to normal brightness. */
+  stopStar() {
+    this.starStart = -1
+    this.starPose = -1
+    this.blobN = 0
+    this.diskGain = 1
+    this.setStarPhase(null)
+    this.requestDraw()
+  }
+
+  private setStarPhase(p: StarPhase | null) {
+    if (p === this.starPhase) return
+    this.starPhase = p
+    this.starListener?.(p)
+  }
+
+  /** Copy one choreography frame into the arrays that draw() uploads. */
+  private applyStar(f: StarFeedFrame) {
+    this.blobN = f.blobs.length
+    f.blobs.forEach((b, i) => {
+      this.blobA.set([b.x, b.y, b.z, b.radius], i * 4)
+      this.blobB.set(b.color, i * 3)
+    })
+    // One sphere around everything, so rays that miss the effect skip the per-blob tests (see the shader).
+    if (f.blobs.length) {
+      const n = f.blobs.length
+      const cx = f.blobs.reduce((a, b) => a + b.x, 0) / n
+      const cy = f.blobs.reduce((a, b) => a + b.y, 0) / n
+      const cz = f.blobs.reduce((a, b) => a + b.z, 0) / n
+      const reach = Math.max(...f.blobs.map((b) => Math.hypot(b.x - cx, b.y - cy, b.z - cz) + 3 * b.radius))
+      this.blobBound.set([cx, cy, cz, reach])
+    }
+    this.diskGain = f.diskGain
+    this.setStarPhase(f.done ? null : f.phase)
+  }
+
   play() {
     if (this.opts.reducedMotion || this.running) return
     this.running = true
@@ -266,6 +343,7 @@ export class BlackHoleRenderer {
   }
 
   pause() {
+    if (this.starStart >= 0) this.stopStar() // the clock would run on while nothing is drawn
     this.running = false
     cancelAnimationFrame(this.raf)
     if (this.sustained) {
@@ -341,6 +419,13 @@ export class BlackHoleRenderer {
     gl.uniform1f(this.u.uGravity!, this.gravity)
     gl.uniform1f(this.u.uDoppler!, this.doppler)
     gl.uniform1i(this.u.uSteps!, this.steps)
+    gl.uniform1i(this.u.uBlobN!, this.blobN)
+    gl.uniform1f(this.u.uDiskGain!, this.diskGain)
+    if (this.blobN > 0) {
+      gl.uniform4fv(this.u.uBlobA!, this.blobA)
+      gl.uniform3fv(this.u.uBlobB!, this.blobB)
+      gl.uniform4fv(this.u.uBlobBound!, this.blobBound)
+    }
     gl.uniform1f(this.u.uPixelAngle!, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
     gl.uniform1f(this.u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -358,6 +443,11 @@ export class BlackHoleRenderer {
     const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
     this.gravity = easeScalar(this.gravity, this.gravityTarget, f)
     this.doppler = easeScalar(this.doppler, this.dopplerTarget, f)
+    if (this.starStart >= 0) {
+      const f = starFeedFrame((now - this.starStart) / 1000)
+      if (f.done) this.stopStar()
+      else this.applyStar(f)
+    }
     this.draw((now - this.start) / 1000)
   }
 

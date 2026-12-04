@@ -286,7 +286,19 @@
     "reset": "Reset view",
     "keys": "Keyboard: select the view with Tab or a click, then use the arrow keys to orbit, + and − to zoom, and 0 to reset.",
     "sheetOpen": "Open the controls",
-    "sheetClose": "Close the controls"
+    "sheetClose": "Close the controls",
+    "star": {
+      "start": "Feed it a star",
+      "stop": "Stop",
+      "next": "Next step",
+      "phase": {
+        "0": "A Sun-like star drifts in.",
+        "1": "Tides stretch it, pulling harder on the near side.",
+        "2": "The star is torn apart and its gas streams around the hole.",
+        "3": "The gas joins the disk, which flares up."
+      },
+      "result": "Around a hole like Sgr A* (4.3 million Suns), a Sun-like star is torn apart about {{n}} horizon radii out. Time is sped up: the real event takes months."
+    }
   },
   "footer": {
     "madeBy": "Built by Vipul Kumar",

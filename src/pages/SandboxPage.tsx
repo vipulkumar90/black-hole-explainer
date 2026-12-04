@@ -10,7 +10,11 @@
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { SceneBackdrop } from '../components/SceneBackdrop'
+import { SceneBackdrop, type SceneHandle } from '../components/SceneBackdrop'
+import { REAL_BLACK_HOLES } from '../content/facts'
+import { M_SUN } from '../physics/constants'
+import { tidalRadiusInHorizons } from '../physics/tidal'
+import type { StarPhase } from '../scene/starFeed'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
 import { gravityStage } from '../scene/gravityStage'
@@ -30,6 +34,11 @@ function param(params: URLSearchParams, key: string): number | null {
 const SIDE_PANEL = '(min-width: 1024px), (min-width: 640px) and (orientation: landscape)'
 const SWIPE_PX = 28
 
+/** The example for the star readout: a Sun-like star around Sgr A* (mass from the cited facts). */
+const SGR_A_MASS = (REAL_BLACK_HOLES.find((b) => b.id === 'sgrA')?.massSolar ?? 4.3e6) * M_SUN
+/** Where the star is torn apart, in horizon radii (about 9: see physics/tidal.ts). */
+const TEAR_RADIUS = tidalRadiusInHorizons(SGR_A_MASS)
+
 export function SandboxPage() {
   const { t, i18n } = useTranslation()
   const stage = useRef<HTMLDivElement>(null)
@@ -39,6 +48,14 @@ export function SandboxPage() {
   const [open, setOpen] = useState(false)
   const dragFrom = useRef<number | null>(null)
   const sheetId = useId()
+  const scene = useRef<SceneHandle>(null)
+  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const [starPhase, setStarPhase] = useState<StarPhase | null>(null)
+  const [starDone, setStarDone] = useState(false) // a run has finished: show what the example means
+  const onStarPhase = (p: StarPhase | null) => {
+    setStarPhase(p)
+    if (p === null) setStarDone(true)
+  }
 
   // Optional starting values from the URL (used for screenshots); otherwise the story's view.
   const initial = useMemo<Orbit>(() => {
@@ -90,12 +107,35 @@ export function SandboxPage() {
           aria-label={t('sandbox.stageLabel')}
           aria-describedby={hintId}
         >
-          <SceneBackdrop variant="sandbox" orbit={orbit} gravity={gravity} />
+          <SceneBackdrop
+            variant="sandbox"
+            orbit={orbit}
+            gravity={gravity}
+            handleRef={scene}
+            onStarPhase={onStarPhase}
+          />
           <p id={hintId} className={`sandbox__hint ${interacted ? 'is-hidden' : ''}`}>
             {t(coarse ? 'sandbox.hintTouch' : 'sandbox.hintMouse')}
           </p>
         </div>
         <h1 className="sandbox__title">{t('sandbox.title')}</h1>
+        {/* Beside the interactive layer, not inside it, so pressing it never counts as a drag */}
+        <div className="sandbox__star">
+          <button
+            type="button"
+            className="sandbox__star-btn"
+            onClick={() => (starPhase !== null && !reduced ? scene.current?.stopStar() : scene.current?.feedStar())}
+          >
+            {t(starPhase === null ? 'sandbox.star.start' : reduced ? 'sandbox.star.next' : 'sandbox.star.stop')}
+          </button>
+          <p className="sandbox__star-note" aria-live="polite">
+            {starPhase !== null
+              ? t(`sandbox.star.phase.${starPhase}`)
+              : starDone
+                ? t('sandbox.star.result', { n: Math.round(TEAR_RADIUS) })
+                : ''}
+          </p>
+        </div>
       </div>
 
       <aside className={`sandbox__panel ${open ? 'is-open' : ''}`} aria-labelledby="sandbox-controls">
