@@ -3,14 +3,20 @@
  * Numbers use tabular figures so they don't jiggle as a slider moves.
  */
 
-import type { ReactNode } from 'react'
-import './widgets.css'
+import type { ReactNode } from "react";
+import "./widgets.css";
 
-export function Readout({ label, children }: { label: string; children: ReactNode }) {
+export function Readout({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <div className="readout">
       <dt>{label}</dt>
       <dd className="tabular">{children}</dd>
     </div>
-  )
+  );
 }

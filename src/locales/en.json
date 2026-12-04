@@ -26,7 +26,37 @@
   "chapters": {
     "escape": {
       "title": "What is a black hole?",
-      "teaser": "Throw a ball upward. Now throw it faster. How fast before it never comes back, and what if even light isn’t fast enough?"
+      "teaser": "Throw a ball upward. Now throw it faster. How fast before it never comes back, and what if even light isn’t fast enough?",
+      "body": "The speed you need to leave a planet for good is its escape velocity: about 11.2 km/s for Earth. Squeeze the same mass into a smaller ball and gravity at the surface grows, so the escape speed climbs with it. A black hole is what you get when the escape speed at the surface reaches the speed of light. Nothing travels faster than light, so nothing gets out.",
+      "widget": {
+        "legend": "Choose an object",
+        "lightSpeed": "speed of light",
+        "radius": "Radius",
+        "speed": "Escape speed",
+        "share": "Share of light speed",
+        "objects": {
+          "earth": {
+            "name": "Earth",
+            "desc": "Our home. A rocket needs this speed to leave for good."
+          },
+          "sun": {
+            "name": "The Sun",
+            "desc": "Over a million Earths would fit inside it, yet leaving its surface takes only a fifth of one percent of light speed."
+          },
+          "whiteDwarf": {
+            "name": "White dwarf",
+            "desc": "The leftover core of a Sun-like star: the Sun's mass packed into a ball about the size of Earth."
+          },
+          "neutronStar": {
+            "name": "Neutron star",
+            "desc": "About 1.4 Suns squeezed into a ball roughly 12 km in radius. Escaping takes more than half the speed of light."
+          },
+          "blackHole": {
+            "name": "Sun as a black hole",
+            "desc": "Squeeze the Sun down to a radius of about 3 km and escaping would take the speed of light itself. That is a black hole."
+          }
+        }
+      }
     },
     "formation": {
       "title": "How they’re born",

@@ -4,7 +4,10 @@
  * Each body renders the chapter's text and its widget; the title, label and teaser come from StoryPage.
  */
 
-import type { ComponentType } from 'react'
-import type { ChapterId } from '../content/chapters'
+import type { ComponentType } from "react";
+import type { ChapterId } from "../content/chapters";
+import { Escape } from "./Escape";
 
-export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {}
+export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
+  escape: Escape,
+};

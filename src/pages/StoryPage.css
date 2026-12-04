@@ -141,6 +141,16 @@
   font-size: var(--step-0);
   line-height: 1.9;
 }
+.chapter__body {
+  margin-top: var(--space-4);
+  max-width: 44ch;
+  color: var(--muted);
+  line-height: 1.65;
+}
+:lang(ja) .chapter__body {
+  max-width: 28em;
+  line-height: 1.95;
+}
 .chapter__soon {
   margin-top: var(--space-6);
   max-width: 38ch;

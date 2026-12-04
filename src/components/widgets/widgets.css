@@ -25,3 +25,84 @@
   font-size: var(--step-1);
   line-height: 1.25;
 }
+
+/* ---------- Picker: radio buttons as chips ---------- */
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.picker__opt {
+  position: relative;
+  display: inline-flex;
+}
+.picker__opt input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.picker__opt span {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  font-size: var(--step--1);
+  line-height: 1.2;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    border-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out);
+}
+.picker__opt:hover span {
+  border-color: var(--text);
+}
+.picker__opt input:checked + span {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.picker__opt input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Meter: a fraction as a bar ---------- */
+.meter {
+  display: grid;
+  gap: var(--space-1);
+}
+.meter__track {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--hairline);
+  overflow: hidden;
+}
+.meter__fill {
+  height: 100%;
+  width: max(calc(var(--f) * 100%), 3px); /* never invisible, even for 0.004% */
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--dur-panel) var(--ease-out);
+}
+.meter__end {
+  justify-self: end;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+/* A short sentence under a picker that describes the current choice. min-height stops the layout jumping. */
+.widget__note {
+  min-height: 3lh;
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.5;
+  max-width: 44ch;
+}

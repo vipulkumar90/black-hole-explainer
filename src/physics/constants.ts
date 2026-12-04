@@ -15,6 +15,8 @@ export const M_SUN = 1.3271244e20 / G
 export const M_EARTH = 3.986004e14 / G
 /** Earth mean radius [m] */
 export const R_EARTH = 6.371e6
+/** Solar radius [m] (IAU nominal value). */
+export const R_SUN = 6.957e8
 
 /** Seconds in a Julian year */
 export const YEAR = 365.25 * 24 * 3600
