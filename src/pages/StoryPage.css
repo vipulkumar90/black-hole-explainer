@@ -9,7 +9,9 @@
 .story-section {
   position: relative;
   z-index: 1;
-  min-height: 100dvh;
+  /* svh, not dvh: the phone's address bar hiding must not change the page height mid-scroll (that makes it jump). */
+  min-height: 100vh;
+  min-height: 100svh;
   display: flex;
   align-items: flex-end;
 }
@@ -33,7 +35,8 @@
   display: block;
 }
 .hero .page {
-  margin-top: 58dvh;
+  margin-top: 58vh;
+  margin-top: 58svh;
   padding-top: var(--space-7);
 }
 [data-theme='light'] .hero .page {
