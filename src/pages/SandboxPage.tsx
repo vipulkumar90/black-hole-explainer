@@ -10,6 +10,7 @@
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
+import { PhotoMode } from '../components/PhotoMode'
 import { SceneBackdrop, type SceneHandle } from '../components/SceneBackdrop'
 import { REAL_BLACK_HOLES } from '../content/facts'
 import { M_SUN } from '../physics/constants'
@@ -199,6 +200,7 @@ export function SandboxPage() {
           <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
             {t('sandbox.reset')}
           </button>
+          {hasGl && <PhotoMode scene={scene} />}
           {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}
         </div>
       </aside>

@@ -15,7 +15,7 @@ import fragSrc from './blackhole.frag.glsl?raw'
 import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
 import { showHud } from './hud'
 import { MAX_BLOBS, STAR_FEED_POSES, starFeedFrame, type StarFeedFrame, type StarPhase } from './starFeed'
-import type { View } from './view'
+import { computeView, type View } from './view'
 
 /** localStorage key: how many pixels per frame this device kept up with last time (see adapt). */
 const SPEED_KEY = 'bhx-render-px'
@@ -58,6 +58,8 @@ type Options = {
   coarsePointer: boolean
   /** Called if a lost GL context can't be rebuilt, so the page can show the static fallback. */
   onFail?: () => void
+  /** Render at exactly the requested pixel size (no quality scaling) with the full step count: used for saved pictures. */
+  exact?: boolean
 }
 
 export class BlackHoleRenderer {
@@ -134,7 +136,7 @@ export class BlackHoleRenderer {
     const dpr = Math.min(devicePixelRatio || 1, opts.coarsePointer ? 2 : 1.5)
     this.maxScale = dpr * (opts.coarsePointer ? 0.9 : 0.85)
     this.scale = Math.min(this.maxScale, 1.1) // until the first size is known (see resize)
-    this.steps = opts.coarsePointer ? 180 : 300
+    this.steps = opts.coarsePointer && !opts.exact ? 180 : 300
     this.frameBudget = opts.coarsePointer ? 1000 / 30 : 1000 / 60
     this.initGL()
     canvas.addEventListener('webglcontextlost', this.onLost)
@@ -377,6 +379,42 @@ export class BlackHoleRenderer {
     }
   }
 
+  /**
+   * Saves what the camera, gravity and Doppler sliders show right now as a PNG of exactly width x height pixels.
+   * It uses a second renderer on a throw-away canvas (so the live scene, its quality governor and its size are
+   * untouched), draws one frame at full quality, and releases that GL context straight away. Returns null if WebGL or
+   * the shader is unavailable. The disk is shown in its still pose (as with reduced motion), so the picture is repeatable.
+   */
+  async snapshot(width: number, height: number): Promise<Blob | null> {
+    const cv = document.createElement('canvas')
+    let failed = false
+    const r = BlackHoleRenderer.create(cv, {
+      reducedMotion: true,
+      coarsePointer: this.opts.coarsePointer,
+      exact: true,
+      onFail: () => (failed = true),
+    })
+    if (!r) return null
+    try {
+      r.setOrbit(this.target, true)
+      r.setGravity(this.gravityTarget, true)
+      r.setDoppler(this.dopplerTarget, true)
+      r.setView(computeView(width, height, 'sandbox'), width, height)
+      // The shader may still be compiling in the background: wait for it (up to about 8 s).
+      for (let i = 0; i < 480 && !r.ready && !failed; i++) await new Promise((res) => requestAnimationFrame(res))
+      if (!r.ready || failed) return null
+      r.orbit = { ...r.target }
+      r.gravity = r.gravityTarget
+      r.doppler = r.dopplerTarget
+      r.draw(14)
+      // toBlob copies the canvas as it is at the moment of the call, so it must follow draw() in the same task.
+      return await new Promise<Blob | null>((res) => cv.toBlob(res, 'image/png'))
+    } finally {
+      r.dispose()
+      r.gl.getExtension('WEBGL_lose_context')?.loseContext() // a fresh canvas, so it is safe to free the context now
+    }
+  }
+
   dispose() {
     this.pause()
     cancelAnimationFrame(this.pendingDraw)
@@ -416,8 +454,9 @@ export class BlackHoleRenderer {
         this.scale = Math.min(this.maxScale, Math.max(MIN_SCALE, Math.sqrt(this.sustained / (this.cssW * this.cssH))))
       }
     }
-    const w = Math.max(1, Math.round(this.cssW * this.scale))
-    const h = Math.max(1, Math.round(this.cssH * this.scale))
+    const s = this.opts.exact ? 1 : this.scale
+    const w = Math.max(1, Math.round(this.cssW * s))
+    const h = Math.max(1, Math.round(this.cssH * s))
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w
       this.canvas.height = h

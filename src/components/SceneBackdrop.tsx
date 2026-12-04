@@ -18,7 +18,12 @@ import type { StarPhase } from '../scene/starFeed'
 import { PLATE_BREAKPOINT, computeView, project, type SceneVariant, type View } from '../scene/view'
 
 /** What a parent can ask the scene to do (sandbox: the "Feed it a star" effect). */
-export type SceneHandle = { feedStar: () => void; stopStar: () => void }
+export type SceneHandle = {
+  feedStar: () => void
+  stopStar: () => void
+  /** A PNG of the current view at an exact size (null if it could not be made). */
+  snapshot: (width: number, height: number) => Promise<Blob | null>
+}
 import './SceneBackdrop.css'
 
 /** Below this the labels would collide with the screen edge; the caption carries the explanation instead. */
@@ -141,7 +146,12 @@ export function SceneBackdrop({
     renderer.setDoppler(dopplerRef.current, true)
     rendererRef.current = renderer
     renderer.setStarListener((p, finished) => starPhaseRef.current?.(p, finished))
-    if (handleRef) handleRef.current = { feedStar: () => renderer.feedStar(), stopStar: () => renderer.stopStar() }
+    if (handleRef)
+      handleRef.current = {
+        feedStar: () => renderer.feedStar(),
+        stopStar: () => renderer.stopStar(),
+        snapshot: (w, h) => renderer.snapshot(w, h),
+      }
 
     const measure = () => {
       const width = el.clientWidth

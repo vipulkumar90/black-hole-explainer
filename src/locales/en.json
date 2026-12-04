@@ -299,6 +299,18 @@
         "3": "The gas joins the disk, which flares up."
       },
       "result": "Around a hole like Sgr A* (4.3 million Suns), a Sun-like star is torn apart about {{n}} horizon radii out. Time is sped up: the real event takes months."
+    },
+    "photo": {
+      "size": "Save a picture",
+      "save": "Save PNG",
+      "busy": "Making the picture…",
+      "done": "Saved. Check your downloads.",
+      "failed": "Could not make the picture on this device.",
+      "sizes": {
+        "phone": "Phone wallpaper ({{w}} × {{h}})",
+        "wide": "Wide ({{w}} × {{h}})",
+        "square": "Square ({{w}} × {{h}})"
+      }
     }
   },
   "footer": {

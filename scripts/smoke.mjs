@@ -135,6 +135,30 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   check('lab: the three challenges complete', done === 3, `done=${done}`)
 }
 
+// ---- sandbox: photo mode saves a real PNG of the chosen size
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true })
+  const p = await ctx.newPage()
+  p.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  await p.waitForTimeout(1500)
+  await p.locator('.photo select').selectOption('square')
+  const [dl] = await Promise.all([
+    p.waitForEvent('download', { timeout: 90000 }),
+    p.locator('.photo .sandbox__reset').click(),
+  ])
+  const stream = await dl.createReadStream()
+  const chunks = []
+  for await (const c of stream) chunks.push(c)
+  const png = Buffer.concat(chunks)
+  check('photo: a PNG file was downloaded', png.subarray(1, 4).toString() === 'PNG')
+  check(
+    'photo: it is 1080 x 1080',
+    png.readUInt32BE(16) === 1080 && png.readUInt32BE(20) === 1080,
+    `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`,
+  )
+}
+
 // ---- lab: Einstein ring
 {
   const p = await newPage({ device: devices['Pixel 7'] })
