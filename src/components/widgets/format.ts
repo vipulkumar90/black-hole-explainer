@@ -52,7 +52,9 @@ export function formatLength(m: number, lang: string): string {
   if (m < 1e-3) return `${formatSci(m, lang)} m`
   if (m < 1) return `${formatNumber(m * 1e3, lang, m < 0.01 ? 2 : 1)} mm`
   if (m < 1e3) return `${formatNumber(m, lang, m < 10 ? 2 : 1)} m`
-  if (m < 0.1 * AU) return `${formatNumber(m / 1e3, lang, m < 1e4 ? 2 : 0)} km`
+  // km: 2 decimals for small values, otherwise 3 significant figures (a horizon of 12,698,975 km is false precision)
+  if (m < 0.1 * AU)
+    return `${formatNumber(m < 1e4 ? m / 1e3 : Number((m / 1e3).toPrecision(3)), lang, m < 1e4 ? 2 : 0)} km`
   return `${formatNumber(m / AU, lang, 2)} AU`
 }
 

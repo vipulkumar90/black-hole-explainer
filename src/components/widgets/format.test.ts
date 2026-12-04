@@ -29,6 +29,7 @@ describe('formatLength', () => {
     expect(formatLength(2954, 'en')).toBe('2.95 km') // the Sun's horizon
     expect(formatLength(1.27e10, 'en')).toBe('12,700,000 km') // Sgr A*: below 0.1 AU, so still km
     expect(formatLength(1.5e11, 'en')).toBe('1 AU')
+    expect(formatLength(1.2698975e10, 'en')).toBe('12,700,000 km') // 3 significant figures, not 12,698,975
   })
   it('uses scientific metres for tiny sizes and never throws on bad input', () => {
     expect(formatLength(1.5e-27, 'en')).toBe('1.5 × 10⁻²⁷ m')

@@ -8,8 +8,10 @@ import type { ComponentType } from 'react'
 import type { ChapterId } from '../content/chapters'
 import { Escape } from './Escape'
 import { Formation } from './Formation'
+import { Horizon } from './Horizon'
 
 export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   escape: Escape,
   formation: Formation,
+  horizon: Horizon,
 }

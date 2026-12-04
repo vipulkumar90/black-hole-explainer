@@ -126,6 +126,9 @@
     border-color var(--dur-panel) var(--ease-out),
     color var(--dur-panel) var(--ease-out);
 }
+:lang(ja) .zones__seg {
+  word-break: keep-all; /* only break where the text marks it (a zero-width space), never mid-word */
+}
 .zones__seg.is-active {
   border-top-color: var(--accent);
   color: var(--text);

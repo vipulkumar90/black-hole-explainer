@@ -86,7 +86,32 @@
     },
     "horizon": {
       "title": "The event horizon",
-      "teaser": "The point of no return. Squeeze Earth to the size of a marble and see where the edge would be."
+      "teaser": "The point of no return. Squeeze Earth to the size of a marble and see where the edge would be.",
+      "body": "Every mass has a size at which it would become a black hole. That size is its Schwarzschild radius, r = 2GM/c². Squeeze the mass inside that sphere and nothing can leave it. The sphere's surface is the event horizon. It isn't a wall, just a point of no return. The radius grows in step with the mass: double the mass and the horizon doubles.",
+      "widget": {
+        "legend": "Pick an example",
+        "mass": "Mass",
+        "radius": "Event horizon radius",
+        "custom": "Drag the slider, or pick an example. Double the mass and the radius doubles.",
+        "presets": {
+          "car": {
+            "name": "A car",
+            "desc": "A 1,500 kg car would need a radius hundreds of millions of times smaller than a proton."
+          },
+          "earth": {
+            "name": "Earth",
+            "desc": "Earth squeezed into a ball about 1.8 cm across, a little narrower than a 1-yen coin."
+          },
+          "sun": {
+            "name": "The Sun",
+            "desc": "The Sun squeezed into a ball about 6 km across, small enough to fit inside a city."
+          },
+          "sgrA": {
+            "name": "Sagittarius A*",
+            "desc": "The black hole at the centre of our galaxy weighs about 4.3 million Suns. Its horizon is about 18 times the Sun's radius, yet fits well inside Mercury's orbit."
+          }
+        }
+      }
     },
     "lensing": {
       "title": "Bending light",
