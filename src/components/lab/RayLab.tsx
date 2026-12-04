@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Slider } from '../widgets/Slider'
+import { useDevicePixelRatio } from '../../hooks/useDevicePixelRatio'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { traceRay, type RayResult } from '../../physics/rays'
 import { MAX_AIM, atShadowEdge, beamImpacts, summarise } from './rayLabModel'
@@ -28,6 +29,7 @@ const FIRE_MS = 1100 // how long the beam takes to draw across the picture
 export function RayLab({ onAim }: Props) {
   const { t, i18n } = useTranslation()
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const dpr = useDevicePixelRatio()
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const dragging = useRef(false)
@@ -48,30 +50,27 @@ export function RayLab({ onAim }: Props) {
   const aimed = useMemo(() => traceRay(b), [b])
   const beamRays = useMemo(() => beamImpacts().map((x) => traceRay(x)), [])
 
-  const aim = useCallback(
-    (next: number) => {
-      const v = Math.round(Math.min(MAX_AIM, Math.max(-MAX_AIM, next)) * 100) / 100
-      setB(v)
-      onAim?.(v, traceRay(v))
-    },
-    [onAim],
-  )
-  useEffect(() => onAim?.(START_AIM, traceRay(START_AIM)), [onAim]) // the starting aim counts too
+  // Aims are rounded to the slider's step (0.05), so dragging and the slider agree on the values.
+  const aim = useCallback((next: number) => {
+    setB(Math.round(Math.min(MAX_AIM, Math.max(-MAX_AIM, next)) * 20) / 20)
+  }, [])
+  // Tell the page about every aim (including the starting one), reusing the trace we already made for drawing.
+  useEffect(() => onAim?.(b, aimed), [onAim, b, aimed])
 
   // Redraw: whenever the size, the aim or the beam changes.
   const draw = useCallback(() => {
     const cv = canvas.current
     const ctx = cv?.getContext('2d')
     if (!cv || !ctx || !size.w) return
-    const dpr = Math.min(devicePixelRatio || 1, 2)
-    if (cv.width !== Math.round(size.w * dpr) || cv.height !== Math.round(size.h * dpr)) {
-      cv.width = Math.round(size.w * dpr)
-      cv.height = Math.round(size.h * dpr)
+    const scale = Math.min(dpr, 2)
+    if (cv.width !== Math.round(size.w * scale) || cv.height !== Math.round(size.h * scale)) {
+      cv.width = Math.round(size.w * scale)
+      cv.height = Math.round(size.h * scale)
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
     const rays = [...(beam ? beamRays.map((result) => ({ result })) : []), { result: aimed, highlight: true }]
     drawRayLab(ctx, size.w, size.h, { rays, aim: b, progress: progress.current })
-  }, [size, aimed, b, beam, beamRays])
+  }, [size, dpr, aimed, b, beam, beamRays])
   useEffect(draw, [draw])
   // The beam animation runs from requestAnimationFrame callbacks that outlive a render: they must always call the
   // latest draw (with the current beam, aim and size), not the one that was current when the button was pressed.
@@ -150,6 +149,7 @@ export function RayLab({ onAim }: Props) {
           onPointerMove={(e) => dragging.current && fromPointer(e)}
           onPointerUp={() => (dragging.current = false)}
           onPointerCancel={() => (dragging.current = false)}
+          onLostPointerCapture={() => (dragging.current = false)}
         />
         <p className="raylab__hint">{t('lab.rays.hint')}</p>
       </div>

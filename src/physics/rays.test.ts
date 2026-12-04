@@ -31,6 +31,16 @@ describe('traceRay', () => {
       expect(Math.abs(traceRay(b, { start: 25 * b }).deflection - expected) / expected).toBeLessThan(0.02)
     }
   })
+  it('the bend does not depend on how far out the trace starts (the cut-off tails are added back)', () => {
+    for (const b of [8, 20, 40]) {
+      const short = traceRay(b, { start: 45 }).deflection
+      const long = traceRay(b, { start: 40 * b }).deflection
+      expect(Math.abs(short - long) / long).toBeLessThan(0.01) // was up to 44% before the tails were added back
+    }
+  })
+  it('a ray that is still circling when the step budget runs out counts as looped, not as passing by', () => {
+    expect(traceRay(CRITICAL_IMPACT + 1e-7, { maxSteps: 3000 }).outcome).toBe('looped')
+  })
   it('a ray at negative b is the mirror image of the positive one', () => {
     const up = traceRay(6)
     const down = traceRay(-6)
@@ -42,6 +52,10 @@ describe('traceRay', () => {
     expect(r.points[0]).toEqual([-40, 8])
     const end = r.points[r.points.length - 1]
     expect(Math.hypot(...end)).toBeGreaterThan(39)
+  })
+  it('rejects a non-finite impact parameter', () => {
+    expect(() => traceRay(NaN)).toThrow(RangeError)
+    expect(() => traceRay(Infinity)).toThrow(RangeError)
   })
   it('every point is finite', () => {
     for (const b of [0.5, 2.5, 2.6, 2.7, 5, 12]) expect(traceRay(b).points.flat().every(Number.isFinite)).toBe(true)

@@ -1,0 +1,152 @@
+/**
+ * Browser smoke test (dev tool): drives the built site (npm run build && npm run preview) through the interactive
+ * features and fails loudly on any wrong state or console error. Usage: node scripts/smoke.mjs [url]
+ * Covers: story + chapter jump, sandbox "Feed it a star" (start, Stop, run to the end, reduced-motion stills), the
+ * Lab hub, the light-ray lab (drag, slider, beam, challenges), and each page in Japanese. Add a check per new feature.
+ */
+import { chromium, devices } from 'playwright'
+
+const BASE = process.argv[2] ?? 'http://localhost:4173/black-hole-explainer/'
+const browser = await chromium.launch({
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+})
+let failures = 0
+const errors = []
+const check = (name, ok, extra = '') => {
+  if (!ok) failures++
+  console.log(ok ? 'ok  ' : 'FAIL', name, ok ? '' : extra)
+}
+const newPage = async (opts = {}) => {
+  const ctx = await browser.newContext({
+    ...(opts.device ?? { viewport: { width: 1280, height: 800 } }),
+    reducedMotion: opts.reduced ? 'reduce' : 'no-preference',
+    locale: opts.lang ?? 'en-US',
+  })
+  await ctx.addInitScript(
+    (l) => {
+      localStorage.setItem('bhx-lang', l)
+      localStorage.setItem('bhx-theme', 'dark')
+    },
+    opts.lang === 'ja' ? 'ja' : 'en',
+  )
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text()))
+  return page
+}
+const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? '').trim()
+
+// ---- story: chapter jump keeps focus on the heading, no overflow
+{
+  const p = await newPage({ device: devices['Pixel 7'] })
+  await p.goto(BASE, { waitUntil: 'networkidle' })
+  check('story: no horizontal overflow', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)))
+  await p.evaluate(() => document.getElementById('ch-lensing').scrollIntoView())
+  await p.waitForTimeout(1500)
+  check(
+    'story: peek strip shows while reading a chapter on a phone',
+    await p.evaluate(() => !!document.querySelector('.scene--peek')),
+  )
+}
+
+// ---- sandbox: Feed it a star
+{
+  const p = await newPage()
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  const btn = p.locator('.sandbox__star-btn')
+  check('star: button says "Feed it a star"', (await btn.textContent()) === 'Feed it a star')
+  await btn.click()
+  await p.waitForTimeout(800)
+  check(
+    'star: while running the button says Stop and a caption shows',
+    (await btn.textContent()) === 'Stop' && (await text(p, '.sandbox__star-note')).length > 5,
+  )
+  await btn.click() // Stop
+  await p.waitForTimeout(300)
+  check(
+    'star: Stop clears the caption (no result text for a run that was cut short)',
+    (await text(p, '.sandbox__star-note')) === '' && (await btn.textContent()) === 'Feed it a star',
+  )
+  await btn.click()
+  await p.waitForTimeout(18500)
+  const note = await text(p, '.sandbox__star-note')
+  check('star: a full run ends with the explanation (about 9 horizon radii)', /about 9 horizon radii/.test(note), note)
+  check('star: still a working button afterwards', (await btn.textContent()) === 'Feed it a star')
+}
+{
+  const p = await newPage({ reduced: true })
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  const btn = p.locator('.sandbox__star-btn')
+  const seen = []
+  for (let i = 0; i < 5; i++) {
+    await btn.click()
+    await p.waitForTimeout(300)
+    seen.push(await text(p, '.sandbox__star-btn'))
+  }
+  check(
+    'star (reduced motion): four "Next step" stills then back to the start',
+    seen.slice(0, 4).every((s) => s === 'Next step') && seen[4] === 'Feed it a star',
+    seen.join(' | '),
+  )
+}
+
+// ---- lab
+{
+  const p = await newPage({ device: devices['Pixel 7'] })
+  await p.goto(BASE + '#/lab', { waitUntil: 'networkidle' })
+  check('lab: hub lists the light-ray lab', (await p.locator('.lab__card').count()) >= 1)
+  await p.locator('.lab__card').first().click()
+  await p.waitForURL(/lab\/rays/)
+  await p.waitForTimeout(800) // let the lazy page and its layout settle before measuring
+  await p.locator('.raylab__canvas').scrollIntoViewIfNeeded()
+  const box = await p.locator('.raylab__canvas').boundingBox()
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height * 0.2)
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height * 0.5, { steps: 6 })
+  await p.mouse.up()
+  check(
+    'lab: dragging to the centre line aims into the hole (swallowed)',
+    /Swallowed/.test(await text(p, '.raylab__outcome')),
+  )
+  await p.locator('#raylab-aim').fill('3')
+  check(
+    'lab: aim 3 bends about 98 degrees',
+    /98°/.test(await text(p, '.raylab__outcome')),
+    await text(p, '.raylab__outcome'),
+  )
+  const dark = () =>
+    p.locator('.raylab__canvas').evaluate((c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 300) n++
+      return n
+    })
+  const before = await dark()
+  await p.locator('.raylab__actions .btn').first().click()
+  await p.waitForTimeout(1800)
+  check(
+    'lab: firing the beam draws many more bright pixels',
+    (await dark()) > before * 2,
+    `${before} -> ${await dark()}`,
+  )
+  await p.locator('#raylab-aim').fill('2.65')
+  await p.locator('#raylab-aim').fill('8')
+  const done = await p.locator('.raychallenges__list li.is-done').count()
+  check('lab: the three challenges complete', done === 3, `done=${done}`)
+}
+
+// ---- Japanese pages render and do not overflow
+{
+  const p = await newPage({ device: devices['iPhone 15'], lang: 'ja' })
+  for (const route of ['', '#/sandbox', '#/lab', '#/lab/rays', '#/quiz', '#/sources']) {
+    await p.goto(BASE + route, { waitUntil: 'networkidle' })
+    check(
+      `ja ${route || '#/'}: no overflow`,
+      !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)),
+    )
+  }
+}
+
+check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' ; '))
+await browser.close()
+process.exit(failures ? 1 : 0)

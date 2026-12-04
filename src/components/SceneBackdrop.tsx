@@ -52,7 +52,9 @@ type Props = {
   /** Filled with the scene's controls once it is running (null again when it is torn down). */
   handleRef?: RefObject<SceneHandle | null>
   /** Sandbox: told the star effect's phase while it runs, and null when it ends. */
-  onStarPhase?: (phase: StarPhase | null) => void
+  onStarPhase?: (phase: StarPhase | null, finished: boolean) => void
+  /** Told whether the live WebGL picture is running (false: the static drawing is shown instead). */
+  onWebgl?: (ok: boolean) => void
 }
 
 export function SceneBackdrop({
@@ -65,6 +67,7 @@ export function SceneBackdrop({
   peek = false,
   handleRef,
   onStarPhase,
+  onWebgl,
 }: Props) {
   const { t } = useTranslation()
   const wrap = useRef<HTMLDivElement>(null)
@@ -85,6 +88,11 @@ export function SceneBackdrop({
   const measureRef = useRef<() => void>(() => {}) // re-frames the hole for the element's current size and layout
   const [view, setView] = useState<View | null>(null)
   const [webgl, setWebgl] = useState(true)
+  const webglRef = useRef(onWebgl)
+  useEffect(() => {
+    webglRef.current = onWebgl
+    onWebgl?.(webgl)
+  }, [onWebgl, webgl])
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)') // re-creates the renderer if it changes
 
   // Pass camera / gravity changes straight to the renderer (no re-creation, no per-frame React work).
@@ -132,7 +140,7 @@ export function SceneBackdrop({
     renderer.setGravity(gravityRef.current, true)
     renderer.setDoppler(dopplerRef.current, true)
     rendererRef.current = renderer
-    renderer.setStarListener((p) => starPhaseRef.current?.(p))
+    renderer.setStarListener((p, finished) => starPhaseRef.current?.(p, finished))
     if (handleRef) handleRef.current = { feedStar: () => renderer.feedStar(), stopStar: () => renderer.stopStar() }
 
     const measure = () => {
@@ -172,6 +180,7 @@ export function SceneBackdrop({
       document.removeEventListener('visibilitychange', sync)
       rendererRef.current = null
       if (handleRef) handleRef.current = null
+      starPhaseRef.current?.(null, false) // the effect dies with the renderer (e.g. reduced motion was toggled mid-run)
       syncRef.current = () => {}
       measureRef.current = () => {}
       renderer.dispose()

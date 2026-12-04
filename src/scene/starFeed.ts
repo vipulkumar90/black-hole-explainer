@@ -46,53 +46,74 @@ const smooth = (x: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** D = tan(θ/2) on the parabolic orbit at time t: solves Barker's equation D + D³/3 = T exactly (see starPath). */
+function barkerD(t: number): number {
+  const T = (t - T_PERIAPSIS) * D_PER_SECOND
+  const X = (3 * T + Math.sqrt(9 * T * T + 4)) / 2
+  const W = Math.cbrt(X)
+  return W - 1 / W
+}
+
+/** Distance from the hole at time t (r_s): PERIAPSIS (1 + D²). Cheap: no allocation, used inside per-frame loops. */
+const radiusAt = (t: number): number => PERIAPSIS * (1 + barkerD(t) ** 2)
+
+/**
+ * Orbit plane: e1 points to periapsis (+x); e2 is 90° around, tilted out of the disk plane, and chosen so that the
+ * star moves the same way as the disk gas (which circles toward -z on the +x side, see the shader).
+ */
+const E2 = [0, Math.sin(TILT), -Math.cos(TILT)] as const
+
+/** Writes position (0-2), distance (3) and unit direction of travel (4-6) at time t into `out`. No allocation. */
+function pathInto(t: number, out: Float64Array): void {
+  const D = barkerD(t)
+  const theta = 2 * Math.atan(D)
+  const r = PERIAPSIS * (1 + D * D)
+  const c = Math.cos(theta)
+  const s = Math.sin(theta)
+  // position = r (cosθ e1 + sinθ e2), with e1 = (1, 0, 0)
+  out[0] = r * c
+  out[1] = r * s * E2[1]
+  out[2] = r * s * E2[2]
+  out[3] = r
+  // velocity direction = d(position)/dθ, with dr/dθ = r·D on a parabola
+  const dr = r * D
+  const vx = dr * c + r * -s
+  const vy = (dr * s + r * c) * E2[1]
+  const vz = (dr * s + r * c) * E2[2]
+  const n = Math.hypot(vx, vy, vz) || 1
+  out[4] = vx / n
+  out[5] = vy / n
+  out[6] = vz / n
+}
+
 /**
  * Where the star is at time t, on a parabolic orbit with periapsis PERIAPSIS.
  * Barker's equation relates time to D = tan(θ/2):  D + D³/3 = T  (T is time in the orbit's own units).
  * Solved exactly: with X = (3T + √(9T²+4)) / 2 and W = X^(1/3), D = W − 1/W. Then r = PERIAPSIS (1 + D²).
  */
 export function starPath(t: number): { pos: [number, number, number]; dir: [number, number, number]; r: number } {
-  const T = (t - T_PERIAPSIS) * D_PER_SECOND
-  const X = (3 * T + Math.sqrt(9 * T * T + 4)) / 2
-  const W = Math.cbrt(X)
-  const D = W - 1 / W
-  const theta = 2 * Math.atan(D)
-  const r = PERIAPSIS * (1 + D * D)
-  // Orbit plane: e1 points to periapsis (+x); e2 is 90° around, tilted out of the disk plane, and chosen so that the
-  // star moves the same way as the disk gas (which circles toward -z on the +x side, see the shader).
-  const e1 = [1, 0, 0]
-  const e2 = [0, Math.sin(TILT), -Math.cos(TILT)]
-  const c = Math.cos(theta)
-  const s = Math.sin(theta)
-  const pos: [number, number, number] = [
-    r * (c * e1[0] + s * e2[0]),
-    r * (c * e1[1] + s * e2[1]),
-    r * (c * e1[2] + s * e2[2]),
-  ]
-  // Velocity direction = d(position)/dθ, with dr/dθ = r·D on a parabola.
-  const dr = r * D
-  const v: [number, number, number] = [
-    dr * (c * e1[0] + s * e2[0]) + r * (-s * e1[0] + c * e2[0]),
-    dr * (c * e1[1] + s * e2[1]) + r * (-s * e1[1] + c * e2[1]),
-    dr * (c * e1[2] + s * e2[2]) + r * (-s * e1[2] + c * e2[2]),
-  ]
-  const n = Math.hypot(...v) || 1
-  return { pos, dir: [v[0] / n, v[1] / n, v[2] / n], r }
+  const o = new Float64Array(7)
+  pathInto(t, o)
+  return { pos: [o[0], o[1], o[2]], dir: [o[4], o[5], o[6]], r: o[3] }
 }
 
 /** How stretched the star is at time t (1 = round). Starts at 1.3 tidal radii, peaks at periapsis and is then kept. */
 export function stretchAt(t: number, tidalRadius = 8.9): number {
-  const reach = starPath(Math.min(t, T_PERIAPSIS)).r // closest it has been so far
+  const reach = radiusAt(Math.min(t, T_PERIAPSIS)) // closest it has been so far
   const onset = 1.3 * tidalRadius
   return 1 + (MAX_STRETCH - 1) * smooth((onset - reach) / (onset - PERIAPSIS))
 }
+
+// Scratch buffers for the per-frame loops (one frame at a time, so sharing them is safe).
+const STAR = new Float64Array(7)
+const TRAIL = new Float64Array(7)
 
 /** The scene at time t seconds after the button was pressed. After STAR_FEED_DURATION it is empty (`done`). */
 export function starFeedFrame(t: number, tidalRadius = 8.9): StarFeedFrame {
   if (t >= STAR_FEED_DURATION) return { blobs: [], diskGain: 1, phase: 3, done: true }
   const tt = Math.max(0, t)
   const stretch = stretchAt(tt, tidalRadius)
-  const star = starPath(tt)
+  pathInto(tt, STAR)
   const blobs: Blob[] = []
 
   // The star's body: three overlapping blobs along its direction of travel make an ellipsoid stretched by `stretch`.
@@ -102,9 +123,9 @@ export function starFeedFrame(t: number, tidalRadius = 8.9): StarFeedFrame {
   for (const k of [-1, 0, 1]) {
     const bright = (k === 0 ? 0.62 : 0.3) * body // a hotter core between two dimmer ends
     blobs.push({
-      x: star.pos[0] + star.dir[0] * half * k,
-      y: star.pos[1] + star.dir[1] * half * k,
-      z: star.pos[2] + star.dir[2] * half * k,
+      x: STAR[0] + STAR[4] * half * k,
+      y: STAR[1] + STAR[5] * half * k,
+      z: STAR[2] + STAR[6] * half * k,
       radius: STAR_SIZE * (1 + 0.1 * (stretch - 1)),
       color: [1.0 * bright, 0.74 * bright, 0.34 * bright], // yellow, so it reads against the white-hot disk
     })
@@ -114,22 +135,26 @@ export function starFeedFrame(t: number, tidalRadius = 8.9): StarFeedFrame {
   // Gaussians overlap into a smooth ribbon rather than a string of beads), growing wider and fainter with distance
   // behind the star, and only where the star was already being stretched. Cooler orange than the star.
   let tj = tt
-  let prev = star.pos
+  let px = STAR[0]
+  let py = STAR[1]
+  let pz = STAR[2]
   let gap = 0 // path length since the last blob
   let j = 1
   let want = STAR_SIZE * TRAIL_SPACING
   for (let guard = 0; guard < 600 && j <= TRAIL_BLOBS; guard++) {
     tj -= 0.04
-    const p = starPath(tj).pos
-    gap += Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2])
-    prev = p
+    pathInto(tj, TRAIL)
+    gap += Math.hypot(TRAIL[0] - px, TRAIL[1] - py, TRAIL[2] - pz)
+    px = TRAIL[0]
+    py = TRAIL[1]
+    pz = TRAIL[2]
     if (gap < want) continue
     gap = 0
     const strength = (stretchAt(tj, tidalRadius) - 1) / (MAX_STRETCH - 1)
     if (strength <= 0.02) break // before the tearing began there is no stream
     const radius = STAR_SIZE * (1 + TRAIL_GROWTH * j)
     const fade = 0.5 * Math.exp(-0.14 * j) * strength
-    blobs.push({ x: p[0], y: p[1], z: p[2], radius, color: [1.0 * fade, 0.42 * fade, 0.12 * fade] })
+    blobs.push({ x: px, y: py, z: pz, radius, color: [1.0 * fade, 0.42 * fade, 0.12 * fade] })
     want = radius * TRAIL_SPACING
     j++
   }

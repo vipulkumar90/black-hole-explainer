@@ -28,6 +28,18 @@ export type DrawModel = {
   progress: number
 }
 
+/** Cumulative path length at each point, the length at which the path first reaches x = `left`, and what is left after that. */
+function visibleLengths(points: [number, number][], left: number) {
+  const along = new Float64Array(points.length)
+  let start = -1
+  for (let i = 1; i < points.length; i++) {
+    along[i] = along[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+    if (start < 0 && points[i][0] >= left) start = along[i]
+  }
+  if (start < 0) start = 0
+  return { along, start, total: Math.max(0, along[points.length - 1] - start) }
+}
+
 /** Pixels per r_s for a canvas of this width. */
 export const scaleFor = (width: number) => width / VIEW_WIDTH
 
@@ -61,20 +73,25 @@ export function drawRayLab(ctx: CanvasRenderingContext2D, width: number, height:
   ctx.setLineDash([])
 
   // Rays. The aimed one is drawn last and thicker so it is never hidden under the beam.
+  // The beam is revealed by distance travelled, so every ray advances at the same speed and they stay in step. The
+  // distance counts from where each path enters the picture, not from its far-away start.
   const ordered = [...m.rays].sort((a, b) => Number(!!a.highlight) - Number(!!b.highlight))
+  const left = -VIEW_WIDTH / 2
+  const spans = ordered.map(({ result }) => visibleLengths(result.points, left))
+  const front = m.progress * Math.max(1, ...spans.map((sp) => sp.total))
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
-  for (const { result, highlight } of ordered) {
+  ordered.forEach(({ result, highlight }, k) => {
     const pts = result.points
-    const last = Math.max(1, Math.floor((pts.length - 1) * m.progress))
+    const { along, start } = spans[k]
     ctx.strokeStyle = COLORS[result.outcome]
     ctx.globalAlpha = highlight ? 1 : 0.8
     ctx.lineWidth = highlight ? 2.6 : 1.3
     ctx.beginPath()
     ctx.moveTo(X(pts[0][0]), Y(pts[0][1]))
-    for (let i = 1; i <= last; i++) ctx.lineTo(X(pts[i][0]), Y(pts[i][1]))
+    for (let i = 1; i < pts.length && along[i] - start <= front; i++) ctx.lineTo(X(pts[i][0]), Y(pts[i][1]))
     ctx.stroke()
-  }
+  })
   ctx.globalAlpha = 1
 
   // The hole itself: black, with a thin lit rim so it reads on the dark plate.

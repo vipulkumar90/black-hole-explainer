@@ -99,7 +99,7 @@ export class BlackHoleRenderer {
   private blobBound = new Float32Array(4) // centre and radius of a sphere around all blobs
   private diskGain = 1
   private starPhase: StarPhase | null = null
-  private starListener: ((phase: StarPhase | null) => void) | null = null
+  private starListener: ((phase: StarPhase | null, finished: boolean) => void) | null = null
 
   // quality governor
   private scale: number
@@ -276,8 +276,11 @@ export class BlackHoleRenderer {
     this.requestDraw()
   }
 
-  /** Called with the current phase while the star effect runs, and with null when it ends or is stopped. */
-  setStarListener(cb: ((phase: StarPhase | null) => void) | null) {
+  /**
+   * Called with the current phase while the star effect runs, and with null when it ends. `finished` is true when it
+   * ran to the end, false when it was cut short (Stop, or the scene going off screen).
+   */
+  setStarListener(cb: ((phase: StarPhase | null, finished: boolean) => void) | null) {
     this.starListener = cb
   }
 
@@ -288,48 +291,67 @@ export class BlackHoleRenderer {
   feedStar() {
     if (this.opts.reducedMotion) {
       this.starPose++
-      if (this.starPose >= STAR_FEED_POSES.length) return this.stopStar()
+      if (this.starPose >= STAR_FEED_POSES.length) return this.stopStar(true)
       this.applyStar(starFeedFrame(STAR_FEED_POSES[this.starPose]))
       this.requestDraw()
       return
     }
-    this.starStart = performance.now()
+    this.starStart = 0 // the clock starts at the next drawn frame (see tick), so a paused scene does not lose time
     this.applyStar(starFeedFrame(0))
     if (this.running) return
     this.requestDraw() // paused: at least show the first frame
   }
 
-  /** Remove the star and its stream and put the disk back to normal brightness. */
-  stopStar() {
+  /** Remove the star and its stream and put the disk back to normal brightness. `finished`: it ran to the end. */
+  stopStar(finished = false) {
     this.starStart = -1
     this.starPose = -1
     this.blobN = 0
     this.diskGain = 1
-    this.setStarPhase(null)
+    this.setStarPhase(null, finished)
     this.requestDraw()
   }
 
-  private setStarPhase(p: StarPhase | null) {
+  private setStarPhase(p: StarPhase | null, finished = false) {
     if (p === this.starPhase) return
     this.starPhase = p
-    this.starListener?.(p)
+    this.starListener?.(p, finished)
   }
 
   /** Copy one choreography frame into the arrays that draw() uploads. */
   private applyStar(f: StarFeedFrame) {
     this.blobN = f.blobs.length
-    f.blobs.forEach((b, i) => {
-      this.blobA.set([b.x, b.y, b.z, b.radius], i * 4)
-      this.blobB.set(b.color, i * 3)
-    })
+    const n = f.blobs.length
+    let cx = 0
+    let cy = 0
+    let cz = 0
+    for (let i = 0; i < n; i++) {
+      const b = f.blobs[i]
+      this.blobA[i * 4] = b.x
+      this.blobA[i * 4 + 1] = b.y
+      this.blobA[i * 4 + 2] = b.z
+      this.blobA[i * 4 + 3] = b.radius
+      this.blobB[i * 3] = b.color[0]
+      this.blobB[i * 3 + 1] = b.color[1]
+      this.blobB[i * 3 + 2] = b.color[2]
+      cx += b.x
+      cy += b.y
+      cz += b.z
+    }
     // One sphere around everything, so rays that miss the effect skip the per-blob tests (see the shader).
-    if (f.blobs.length) {
-      const n = f.blobs.length
-      const cx = f.blobs.reduce((a, b) => a + b.x, 0) / n
-      const cy = f.blobs.reduce((a, b) => a + b.y, 0) / n
-      const cz = f.blobs.reduce((a, b) => a + b.z, 0) / n
-      const reach = Math.max(...f.blobs.map((b) => Math.hypot(b.x - cx, b.y - cy, b.z - cz) + 3 * b.radius))
-      this.blobBound.set([cx, cy, cz, reach])
+    if (n) {
+      cx /= n
+      cy /= n
+      cz /= n
+      let reach = 0
+      for (let i = 0; i < n; i++) {
+        const b = f.blobs[i]
+        reach = Math.max(reach, Math.hypot(b.x - cx, b.y - cy, b.z - cz) + 3 * b.radius)
+      }
+      this.blobBound[0] = cx
+      this.blobBound[1] = cy
+      this.blobBound[2] = cz
+      this.blobBound[3] = reach
     }
     this.diskGain = f.diskGain
     this.setStarPhase(f.done ? null : f.phase)
@@ -343,7 +365,7 @@ export class BlackHoleRenderer {
   }
 
   pause() {
-    if (this.starStart >= 0) this.stopStar() // the clock would run on while nothing is drawn
+    if (this.starStart >= 0) this.stopStar() // cut short: nothing is drawn while paused
     this.running = false
     cancelAnimationFrame(this.raf)
     if (this.sustained) {
@@ -443,9 +465,10 @@ export class BlackHoleRenderer {
     const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
     this.gravity = easeScalar(this.gravity, this.gravityTarget, f)
     this.doppler = easeScalar(this.doppler, this.dopplerTarget, f)
-    if (this.starStart >= 0) {
+    if (this.starStart === 0) this.starStart = now // first frame since the button was pressed
+    if (this.starStart > 0) {
       const f = starFeedFrame((now - this.starStart) / 1000)
-      if (f.done) this.stopStar()
+      if (f.done) this.stopStar(true)
       else this.applyStar(f)
     }
     this.draw((now - this.start) / 1000)

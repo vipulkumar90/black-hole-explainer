@@ -41,6 +41,7 @@ type Options = {
  * the mirror image of the positive one.
  */
 export function traceRay(b: number, { start = 40, maxSteps = 30000 }: Options = {}): RayResult {
+  if (!Number.isFinite(b)) throw new RangeError('impact parameter must be a finite number')
   const sign = b < 0 ? -1 : 1
   const bAbs = Math.abs(b)
   const h2 = bAbs * bAbs // angular momentum squared (unit speed, so h = b)
@@ -58,10 +59,14 @@ export function traceRay(b: number, { start = 40, maxSteps = 30000 }: Options = 
     return [k * px, k * py]
   }
 
+  let gone = false // reached the far edge, heading out (as opposed to running out of steps)
   for (let i = 0; i < maxSteps; i++) {
     const r = Math.hypot(x, y)
     if (r < HORIZON) return { points, outcome: 'swallowed', deflection: 0 }
-    if (r > start && x * vx + y * vy > 0 && i > 0) break // heading out and far away: gone
+    if (r > start && x * vx + y * vy > 0 && i > 0) {
+      gone = true // heading out and far away
+      break
+    }
 
     // Small steps near the hole, where the path curves fast; large ones far away.
     const dt = Math.min(0.6, Math.max(0.004, 0.02 * r))
@@ -97,8 +102,15 @@ export function traceRay(b: number, { start = 40, maxSteps = 30000 }: Options = 
     if (i % 2 === 0 || r < 6) points.push([x, y * sign]) // fewer points far away; the path is straight there
   }
   points.push([x, y * sign])
-  const deflection = Math.abs(turned)
-  return { points, outcome: deflection > Math.PI ? 'looped' : 'escaped', deflection }
+  // The path was cut off `start` away at both ends, but light keeps bending out there a little. Add what is missing.
+  // Far from the hole the sideways acceleration is 1.5 b³ / r⁵ with r² = X² + b² (X = distance along the line), whose
+  // integral from X to infinity is (1/b)(1 − X(2X² + 3b²) / (2 (X² + b²)^(3/2))). (Total from both halves: 2/b.)
+  const missing = (X: number) =>
+    (1 / bAbs) * (1 - (X * (2 * X * X + 3 * bAbs * bAbs)) / (2 * Math.pow(X * X + bAbs * bAbs, 1.5)))
+  const deflection = Math.abs(turned) + (gone ? missing(start) + missing(Math.max(0, x * vx + y * vy)) : 0)
+  // A ray still circling when the step budget ran out is orbiting near the photon sphere: it is as "looped" as it gets.
+  const outcome: RayOutcome = !gone || deflection > Math.PI ? 'looped' : 'escaped'
+  return { points, outcome, deflection }
 }
 
 /** Weak-field deflection, 2/b (r_s = 1): Einstein's 4GM/(c²b). Accurate for b much larger than 1. */

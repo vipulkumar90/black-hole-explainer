@@ -51,10 +51,11 @@ export function SandboxPage() {
   const scene = useRef<SceneHandle>(null)
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [starPhase, setStarPhase] = useState<StarPhase | null>(null)
+  const [hasGl, setHasGl] = useState(true) // false: only the static fallback drawing is shown, so there is nothing to feed
   const [starDone, setStarDone] = useState(false) // a run has finished: show what the example means
-  const onStarPhase = (p: StarPhase | null) => {
+  const onStarPhase = (p: StarPhase | null, finished: boolean) => {
     setStarPhase(p)
-    if (p === null) setStarDone(true)
+    if (finished) setStarDone(true) // only a run that went to the end explains itself (not Stop or scrolling away)
   }
 
   // Optional starting values from the URL (used for screenshots); otherwise the story's view.
@@ -113,6 +114,7 @@ export function SandboxPage() {
             gravity={gravity}
             handleRef={scene}
             onStarPhase={onStarPhase}
+            onWebgl={setHasGl}
           />
           <p id={hintId} className={`sandbox__hint ${interacted ? 'is-hidden' : ''}`}>
             {t(coarse ? 'sandbox.hintTouch' : 'sandbox.hintMouse')}
@@ -120,7 +122,7 @@ export function SandboxPage() {
         </div>
         <h1 className="sandbox__title">{t('sandbox.title')}</h1>
         {/* Beside the interactive layer, not inside it, so pressing it never counts as a drag */}
-        <div className="sandbox__star">
+        <div className="sandbox__star" hidden={!hasGl}>
           <button
             type="button"
             className="sandbox__star-btn"

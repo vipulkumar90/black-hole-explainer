@@ -29,7 +29,9 @@ const SHOTS = [
   ['sandbox-390', devices['Pixel 7'], '#/sandbox', null, 'en'],
   ['sandbox-1440', { viewport: { width: 1440, height: 900 } }, '#/sandbox', null, 'en'],
 ]
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+})
 let bad = 0
 for (const [name, device, route, chapter, lang] of SHOTS) {
   const ctx = await browser.newContext({ ...device, reducedMotion: 'reduce', locale: lang })
@@ -52,9 +54,20 @@ for (const [name, device, route, chapter, lang] of SHOTS) {
     const b = PNG.sync.read(Buffer.from(buf))
     let diff = 0
     if (a.width !== b.width || a.height !== b.height) diff = -1
-    else for (let i = 0; i < a.data.length; i += 4) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 6) diff++
+    else
+      for (let i = 0; i < a.data.length; i += 4)
+        if (
+          Math.abs(a.data[i] - b.data[i]) +
+            Math.abs(a.data[i + 1] - b.data[i + 1]) +
+            Math.abs(a.data[i + 2] - b.data[i + 2]) >
+          6
+        )
+          diff++
     const ok = diff <= (a.width * a.height) / 5000 // up to 0.02% of pixels: sub-pixel text/AA noise, not a visible change
-    if (!ok) { bad++; fs.writeFileSync(path.join(dir, name + '.new.png'), buf) }
+    if (!ok) {
+      bad++
+      fs.writeFileSync(path.join(dir, name + '.new.png'), buf)
+    }
     console.log(ok ? 'same   ' : 'DIFFERS', name, diff ? `(${diff} px)` : '')
   }
   await ctx.close()

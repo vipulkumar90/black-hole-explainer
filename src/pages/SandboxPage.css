@@ -214,9 +214,12 @@
     background-color var(--dur-ui) var(--ease-out),
     color var(--dur-ui) var(--ease-out);
 }
-.sandbox__star-btn:hover {
-  background: #e9e6df;
-  color: #07080c;
+@media (hover: hover) {
+  /* not on touch screens, where a hover style would stay stuck after a tap */
+  .sandbox__star-btn:hover {
+    background: #e9e6df;
+    color: #07080c;
+  }
 }
 .sandbox__star-note {
   margin: 0;
@@ -229,6 +232,8 @@
   text-align: right;
   text-wrap: balance;
 }
+/* Empty: no box, but the element stays in the accessibility tree so its first message is announced (display:none would remove the live region) */
 .sandbox__star-note:empty {
-  display: none;
+  padding: 0;
+  background: none;
 }

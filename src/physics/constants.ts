@@ -20,3 +20,8 @@ export const R_SUN = 6.957e8
 
 /** Seconds in a Julian year */
 export const YEAR = 365.25 * 24 * 3600
+
+/** Parsec [m] (IAU 2015: 648000/π astronomical units) */
+export const PARSEC = 3.085_677_581_491_367e16
+/** Arcseconds per radian */
+export const ARCSEC_PER_RAD = (180 * 3600) / Math.PI
