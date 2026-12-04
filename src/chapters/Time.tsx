@@ -5,24 +5,21 @@
  * "one hour here" lasts for the far-away watcher. Numbers come from physics/blackHole.ts via timeData.ts.
  */
 
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChapterBody } from '../components/Glossary'
 import { Clocks } from '../components/widgets/Clocks'
 import { Readout } from '../components/widgets/Readout'
 import { Slider } from '../components/widgets/Slider'
+import { useLogSlider } from '../components/widgets/useLogSlider'
 import { formatDuration, formatNumber, formatPercent } from '../components/widgets/format'
-import { fromSlider, toSlider } from '../components/widgets/logSlider'
 import '../components/widgets/widgets.css'
 import { OFFSET_MAX, OFFSET_MIN, clockRate, outsideTime, timeStage } from './timeData'
-
-const STEPS = 1000
 
 export function Time() {
   const { t, i18n } = useTranslation()
   const lang = i18n.resolvedLanguage ?? 'en'
-  const [pos, setPos] = useState(Math.round(toSlider(1, OFFSET_MIN, OFFSET_MAX) * STEPS)) // start one radius above the horizon (x = 2)
-  const x = 1 + fromSlider(pos / STEPS, OFFSET_MIN, OFFSET_MAX) // distance from the centre, in horizon radii
+  const offset = useLogSlider(OFFSET_MIN, OFFSET_MAX, 1) // start one radius above the horizon (x = 2)
+  const x = 1 + offset.value // distance from the centre, in horizon radii
   const rate = clockRate(x)
   const distText = formatNumber(x, lang, x < 1.01 ? 6 : x < 10 ? 2 : 1) // in horizon radii (the label says so)
 
@@ -34,10 +31,7 @@ export function Time() {
         <Slider
           id="time-distance"
           label={t('chapters.time.widget.distance')}
-          value={pos}
-          min={0}
-          max={STEPS}
-          onChange={setPos}
+          {...offset.props}
           valueText={distText}
           describedBy="time-note"
         />

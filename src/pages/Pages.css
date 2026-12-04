@@ -6,7 +6,6 @@
   padding: calc(var(--topbar-h) + var(--safe-top) + var(--space-7)) max(var(--space-5), var(--safe-right))
     var(--space-9) max(var(--space-5), var(--safe-left));
   background: var(--bg);
-  max-width: none;
 }
 .doc > * {
   max-width: 42rem;

@@ -5,19 +5,18 @@
  * boundaries depend on a star's composition, spin and companions.
  */
 
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChapterBody } from '../components/Glossary'
 import { Readout } from '../components/widgets/Readout'
 import { Slider } from '../components/widgets/Slider'
+import { useLogSlider } from '../components/widgets/useLogSlider'
 import { formatNumber } from '../components/widgets/format'
-import { fromSlider, toSlider } from '../components/widgets/logSlider'
+import { toSlider } from '../components/widgets/logSlider'
 import '../components/widgets/widgets.css'
 import { NEUTRON_STAR_MAX, WHITE_DWARF_MAX, remnantForStar } from '../physics/blackHole'
 
 const MIN = 0.5
 const MAX = 100
-const STEPS = 1000 // slider resolution (positions 0..1000 map to MIN..MAX on a log scale)
 
 const ZONES = [
   { id: 'white-dwarf', from: 0, to: toSlider(WHITE_DWARF_MAX, MIN, MAX) },
@@ -28,8 +27,7 @@ const ZONES = [
 export function Formation() {
   const { t, i18n } = useTranslation()
   const lang = i18n.resolvedLanguage ?? 'en'
-  const [pos, setPos] = useState(Math.round(toSlider(1, MIN, MAX) * STEPS)) // start at 1 solar mass: our Sun
-  const mass = fromSlider(pos / STEPS, MIN, MAX)
+  const { value: mass, props: massSlider } = useLogSlider(MIN, MAX, 1) // start at 1 solar mass: our Sun
   // Judge the number the reader sees (rounded), so "8.0 M☉" never sits on the wrong side of the 8 M☉ cut-off.
   const shown = Number(mass.toFixed(mass < 10 ? 1 : 0))
   const remnant = remnantForStar(shown)
@@ -42,10 +40,7 @@ export function Formation() {
         <Slider
           id="formation-mass"
           label={t('chapters.formation.widget.mass')}
-          value={pos}
-          min={0}
-          max={STEPS}
-          onChange={setPos}
+          {...massSlider}
           valueText={massText}
           describedBy="formation-note"
         />

@@ -83,12 +83,12 @@ export function QuizPage() {
       </h1>
       <div role="group" aria-labelledby="quiz-q" className="quiz__options">
         {LETTERS.map((l) => {
-          const state_ = pick === null ? '' : l === question.correct ? 'is-correct' : l === pick ? 'is-wrong' : 'is-dim'
+          const status = pick === null ? '' : l === question.correct ? 'is-correct' : l === pick ? 'is-wrong' : 'is-dim'
           return (
             <button
               key={l}
               type="button"
-              className={`quiz__option ${state_}`}
+              className={`quiz__option ${status}`}
               aria-disabled={pick !== null}
               aria-pressed={pick === l}
               onClick={() => dispatch({ type: 'pick', letter: l })}

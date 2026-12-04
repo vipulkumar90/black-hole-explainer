@@ -92,7 +92,7 @@ export function SceneBackdrop({
     const cv = canvas.current
     if (!el || !cv) return
     const renderer = BlackHoleRenderer.create(cv, {
-      reducedMotion: reducedMotion,
+      reducedMotion,
       coarsePointer: matchMedia('(pointer: coarse)').matches,
       onFail: () => setWebgl(false),
     })

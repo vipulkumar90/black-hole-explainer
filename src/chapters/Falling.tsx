@@ -12,12 +12,12 @@ import { Meter } from '../components/widgets/Meter'
 import { Picker } from '../components/widgets/Picker'
 import { Readout } from '../components/widgets/Readout'
 import { Slider } from '../components/widgets/Slider'
+import { useLogSlider } from '../components/widgets/useLogSlider'
 import { formatG, formatNumber } from '../components/widgets/format'
-import { fromSlider, toSlider } from '../components/widgets/logSlider'
+import { toSlider } from '../components/widgets/logSlider'
 import '../components/widgets/widgets.css'
 import { HOLES, X_MAX, X_MIN, stretchInG, stretchStage } from './fallingData'
 
-const STEPS = 1000
 const BAR_MIN = 1e-6 // bar range in g: from a whisper to 10⁹ g
 const BAR_MAX = 1e9
 
@@ -25,9 +25,9 @@ export function Falling() {
   const { t, i18n } = useTranslation()
   const lang = i18n.resolvedLanguage ?? 'en'
   const [holeId, setHoleId] = useState<string>(HOLES[0].id)
-  const [pos, setPos] = useState(0) // start right at the horizon
+  const distance = useLogSlider(X_MIN, X_MAX, X_MIN) // start right at the horizon
   const hole = HOLES.find((h) => h.id === holeId) ?? HOLES[0]
-  const x = fromSlider(pos / STEPS, X_MIN, X_MAX)
+  const x = distance.value
   const g = stretchInG(hole.mass, x)
 
   return (
@@ -44,10 +44,7 @@ export function Falling() {
         <Slider
           id="falling-distance"
           label={t('chapters.falling.widget.distance')}
-          value={pos}
-          min={0}
-          max={STEPS}
-          onChange={setPos}
+          {...distance.props}
           valueText={formatNumber(x, lang, x < 10 ? 2 : x < 100 ? 1 : 0)}
           describedBy="falling-note"
         />
