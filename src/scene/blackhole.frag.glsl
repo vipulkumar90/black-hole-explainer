@@ -64,7 +64,8 @@ vec3 sky(vec3 dir) {
          + starLayer(dir, 130.0, 0.05) * 0.7
          + starLayer(dir, 260.0, 0.04) * 0.45;
   // barely-there dust band: texture, not haze
-  float band = exp(-pow(dir.y * 2.6 + 0.35 * dir.x, 2.0) * 4.0);
+  float bandY = dir.y * 2.6 + 0.35 * dir.x;   // x*x, not pow(): pow() of a negative base is undefined in GLSL
+  float band = exp(-bandY * bandY * 4.0);
   float dust = fbm(vec2(atan(dir.z, dir.x) * 4.0, dir.y * 9.0));
   c += vec3(0.012, 0.011, 0.016) * band * dust * dust;
   return c;
@@ -160,8 +161,9 @@ void main() {
     // Photon ring: rays whose impact parameter b is just above the critical b_c = 3√3/2 skimmed the
     // photon sphere and circled the hole before escaping. b = |p × v| is conserved, so this is exact and smooth.
     float b = sqrt(h2);
-    float ring = exp(-pow((b - 2.598) / 0.06, 2.0));
-    float side = 0.55 + 0.45 * smoothstep(0.6, -0.6, uv.x / max(length(uv), 1e-4)); // Doppler: brighter where gas approaches
+    float rd = (b - 2.598) / 0.06;
+    float ring = exp(-rd * rd);
+    float side = 0.55 + 0.45 * (1.0 - smoothstep(-0.6, 0.6, uv.x / max(length(uv), 1e-4))); // Doppler: brighter where gas approaches
     col += trans * vec3(1.0, 0.8, 0.58) * ring * side * 1.35;
   }
 

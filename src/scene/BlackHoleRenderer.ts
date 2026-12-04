@@ -143,8 +143,10 @@ export class BlackHoleRenderer {
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
     this.frameTimes = []
     const before = this.scale
+    // Grow back while we're keeping up with the display. A 60 Hz screen never beats ~16.7 ms per frame,
+    // so the "fast" threshold must sit above that, or quality never recovers after one slow patch.
     if (avg > 24) this.scale = Math.max(0.3, this.scale * 0.82)
-    else if (avg < 14) this.scale = Math.min(this.maxScale, this.scale * 1.08)
+    else if (avg < 18.5) this.scale = Math.min(this.maxScale, this.scale * 1.08)
     if (this.scale !== before) this.resize()
   }
 
