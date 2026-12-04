@@ -32,7 +32,10 @@ export type SceneState = { orbit: Orbit; gravity: number; doppler: number }
 
 const HERO: SceneState = { orbit: { ...DEFAULT_ORBIT }, gravity: 1, doppler: 1 }
 
-export const SCENE_STATES: Partial<Record<ChapterId, SceneState>> = {}
+export const SCENE_STATES: Partial<Record<ChapterId, SceneState>> = {
+  // Falling in: the view dips just below the disk plane, as if you were already on your way down.
+  falling: { orbit: { ...DEFAULT_ORBIT, el: -0.2 }, gravity: 1, doppler: 1 },
+}
 
 /** Scene state for the hero (null) or a chapter. */
 export const sceneFor = (id: ChapterId | null): SceneState => (id ? (SCENE_STATES[id] ?? HERO) : HERO)

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { M_SUN } from '../../physics/constants'
-import { formatDuration, formatLength, formatMass, formatNumber, formatPercent, formatSci } from './format'
+import { formatDuration, formatG, formatLength, formatMass, formatNumber, formatPercent, formatSci } from './format'
 import { fromSlider, toSlider } from './logSlider'
 
 describe('formatSci', () => {
@@ -47,6 +47,15 @@ describe('formatPercent', () => {
   })
   it('shows exactly 100% at the speed of light despite rounding error', () => {
     expect(formatPercent(0.9999999999, 'en')).toBe('100%')
+  })
+})
+
+describe('formatG', () => {
+  it('uses plain numbers in the everyday range and scientific beyond it', () => {
+    expect(formatG(0.019, 'en')).toBe('0.019 g')
+    expect(formatG(18.9, 'en')).toBe('18.9 g')
+    expect(formatG(1.891e7, 'en')).toBe('1.9 × 10⁷ g')
+    expect(formatG(1.023e-4, 'en')).toBe('1 × 10⁻⁴ g')
   })
 })
 

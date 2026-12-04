@@ -8,6 +8,7 @@ import type { ComponentType } from 'react'
 import type { ChapterId } from '../content/chapters'
 import { Disk } from './Disk'
 import { Escape } from './Escape'
+import { Falling } from './Falling'
 import { Formation } from './Formation'
 import { Horizon } from './Horizon'
 import { Lensing } from './Lensing'
@@ -20,4 +21,5 @@ export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   lensing: Lensing,
   disk: Disk,
   time: Time,
+  falling: Falling,
 }

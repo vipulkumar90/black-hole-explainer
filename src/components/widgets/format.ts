@@ -46,6 +46,12 @@ export function formatPercent(fraction: number, lang: string): string {
   return `${formatNumber(p, lang, frac)}%`
 }
 
+/** An acceleration given in units of Earth gravity, e.g. "0.019 g" or "1.9 × 10⁷ g". */
+export function formatG(g: number, lang: string): string {
+  if (g >= 1e4 || (g < 1e-3 && g > 0)) return `${formatSci(g, lang)} g`
+  return `${formatNumber(g, lang, g < 1 ? 3 : g < 100 ? 1 : 0)} g`
+}
+
 /**
  * A time in seconds as seconds, minutes, hours, days or years (whichever reads best), with the unit name in
  * the reader's language via Intl. Beyond a million years it switches to scientific notation.

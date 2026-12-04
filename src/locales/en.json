@@ -162,7 +162,23 @@
     },
     "falling": {
       "title": "Falling in",
-      "teaser": "Spaghettification: why a small black hole stretches you apart, while a giant one lets you cross unharmed."
+      "teaser": "Spaghettification: why a small black hole stretches you apart, while a giant one lets you cross unharmed.",
+      "body": "If you fall feet first, gravity pulls harder on your feet than on your head. That difference is the tidal force. Near a small black hole it is brutal: it stretches you into a long thin strand, which physicists really do call spaghettification. A supermassive black hole is so large that the pull barely changes across your body, so you would cross its horizon without feeling anything special. Pick a black hole and a distance.",
+      "widget": {
+        "legend": "Choose a black hole",
+        "distance": "Distance, in horizon radii",
+        "stretch": "Head-to-feet stretch",
+        "barEnd": "10⁹ g",
+        "holes": {
+          "stellar": "10 Suns",
+          "sgrA": "Sagittarius A* (4.3 million Suns)"
+        },
+        "stage": {
+          "gentle": "A barely noticeable tug, far weaker than everyday gravity. You could pass here without feeling anything.",
+          "harsh": "Painful and dangerous. Your body is stretched hard along its length.",
+          "deadly": "Far beyond what a body can take. You would be pulled into a long thin strand."
+        }
+      }
     },
     "real": {
       "title": "Real black holes",
