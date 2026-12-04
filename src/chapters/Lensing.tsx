@@ -7,6 +7,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Link } from 'react-router'
 import { ScenePanel } from '../components/widgets/ScenePanel'
 import { Slider } from '../components/widgets/Slider'
@@ -20,7 +21,7 @@ export function Lensing() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.lensing.body')}</p>
+      <ChapterBody k="chapters.lensing.body" />
       <div className="widget">
         <ScenePanel chapter="lensing" gravity={g} />
         <Slider

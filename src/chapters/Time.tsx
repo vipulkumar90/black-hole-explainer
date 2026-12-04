@@ -7,6 +7,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Clocks } from '../components/widgets/Clocks'
 import { Readout } from '../components/widgets/Readout'
 import { Slider } from '../components/widgets/Slider'
@@ -27,7 +28,7 @@ export function Time() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.time.body')}</p>
+      <ChapterBody k="chapters.time.body" />
       <div className="widget">
         <Clocks rate={rate} farLabel={t('chapters.time.widget.far')} nearLabel={t('chapters.time.widget.near')} />
         <Slider

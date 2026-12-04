@@ -27,7 +27,7 @@
     "escape": {
       "title": "What is a black hole?",
       "teaser": "Throw a ball upward. Now throw it faster. How fast before it never comes back, and what if even light isn’t fast enough?",
-      "body": "The speed you need to leave a planet for good is its escape velocity: about 11.2 km/s for Earth. Squeeze the same mass into a smaller ball and gravity at the surface grows, so the escape speed climbs with it. A black hole is what you get when the escape speed at the surface reaches the speed of light. Nothing travels faster than light, so nothing gets out.",
+      "body": "The speed you need to leave a planet for good is its [[escapeVelocity|escape velocity]]: about 11.2 km/s for Earth. Squeeze the same mass into a smaller ball and gravity at the surface grows, so the escape speed climbs with it. A black hole is what you get when the escape speed at the surface reaches the speed of light. Nothing travels faster than light, so nothing gets out.",
       "widget": {
         "legend": "Choose an object",
         "lightSpeed": "speed of light",
@@ -61,7 +61,7 @@
     "formation": {
       "title": "How they’re born",
       "teaser": "A giant star burns out and its core collapses. Its mass decides what’s left: a white dwarf, a neutron star, or a black hole.",
-      "body": "A star holds itself up by a balance: gravity pulls in, and the heat of fusion in its core pushes out. When the fuel runs low, the balance breaks. What is left depends mostly on how heavy the star began. Light stars fade into white dwarfs, heavier ones leave neutron stars, and the heaviest cores collapse for good. The cut-offs below are rough: they shift with a star's make-up, spin and companions.",
+      "body": "A star holds itself up by a balance: gravity pulls in, and the heat of fusion in its core pushes out. When the fuel runs low, the balance breaks. What is left depends mostly on how heavy the star began. Light stars fade into [[whiteDwarf|white dwarfs]], heavier ones leave [[neutronStar|neutron stars]], and the heaviest cores collapse for good. The cut-offs below are rough: they shift with a star's make-up, spin and companions.",
       "widget": {
         "mass": "Star's starting mass",
         "leaves": "Leaves behind",
@@ -87,7 +87,7 @@
     "horizon": {
       "title": "The event horizon",
       "teaser": "The point of no return. Squeeze Earth to the size of a marble and see where the edge would be.",
-      "body": "Every mass has a size at which it would become a black hole. That size is its Schwarzschild radius, r = 2GM/c². Squeeze the mass inside that sphere and nothing can leave it. The sphere's surface is the event horizon. It isn't a wall, just a point of no return. The radius grows in step with the mass: double the mass and the horizon doubles.",
+      "body": "Every mass has a size at which it would become a black hole. That size is its [[schwarzschildRadius|Schwarzschild radius]], r = 2GM/c². Squeeze the mass inside that sphere and nothing can leave it. The sphere's surface is the [[eventHorizon|event horizon]]. It isn't a wall, just a point of no return. The radius grows in step with the mass: double the mass and the horizon doubles.",
       "widget": {
         "legend": "Pick an example",
         "mass": "Mass",
@@ -131,7 +131,7 @@
     "disk": {
       "title": "The accretion disk",
       "teaser": "Gas spiralling in heats up to millions of degrees. Why is one side brighter than the other?",
-      "body": "Gas doesn't fall straight into a black hole. It spirals in, flattens into a disk and heats up from friction until it glows. The inner edge is the fastest and hottest, orbiting at up to half the speed of light. On one side that gas rushes toward us, and on the other it races away, so the two sides don't look alike. Tilt the view to see how gravity lets you look at the disk's far side from above and below.",
+      "body": "Gas doesn't fall straight into a black hole. It spirals in, flattens into a [[accretionDisk|disk]] and heats up from friction until it glows. The inner edge is the fastest and hottest, orbiting at up to half the speed of light. On one side that gas rushes toward us, and on the other it races away, so the two sides don't look alike. Tilt the view to see how gravity lets you look at the disk's far side from above and below.",
       "widget": {
         "angle": "Viewing angle",
         "dopplerLegend": "Doppler brightening",
@@ -163,7 +163,7 @@
     "falling": {
       "title": "Falling in",
       "teaser": "Spaghettification: why a small black hole stretches you apart, while a giant one lets you cross unharmed.",
-      "body": "If you fall feet first, gravity pulls harder on your feet than on your head. That difference is the tidal force. Near a small black hole it is brutal: it stretches you into a long thin strand, which physicists really do call spaghettification. A supermassive black hole is so large that the pull barely changes across your body, so you would cross its horizon without feeling anything special. Pick a black hole and a distance.",
+      "body": "If you fall feet first, gravity pulls harder on your feet than on your head. That difference is the [[tidalForce|tidal force]]. Near a small black hole it is brutal: it stretches you into a long thin strand, which physicists really do call [[spaghettification|spaghettification]]. A [[supermassive|supermassive black hole]] is so large that the pull barely changes across your body, so you would cross its horizon without feeling anything special. Pick a black hole and a distance.",
       "widget": {
         "legend": "Choose a black hole",
         "distance": "Distance, in horizon radii",
@@ -183,7 +183,7 @@
     "real": {
       "title": "Real black holes",
       "teaser": "Sagittarius A*, M87*, the first images, and the ripples in spacetime we can now hear.",
-      "body": "Black holes began as a prediction from equations. Now we have seen them in two ways. Telescopes imaged the glowing rings around two giants, and the LIGO detectors felt ripples in space from smaller black holes colliding far away. Pick one to see what we know.",
+      "body": "Black holes began as a prediction from equations. Now we have seen them in two ways. Telescopes imaged the glowing rings around two giants, and the [[ligo|LIGO]] detectors felt ripples in space from smaller black holes colliding far away. Pick one to see what we know.",
       "widget": {
         "legend": "Choose a black hole",
         "mass": "Mass",
@@ -301,5 +301,17 @@
       "approaching": "Gas moving toward us looks brighter and bluer",
       "receding": "Gas moving away looks dimmer and redder"
     }
+  },
+  "glossary": {
+    "escapeVelocity": "The minimum speed an object needs to move away from a body's gravity and never fall back, ignoring air drag and any other pulls.",
+    "whiteDwarf": "The dense, roughly Earth-sized core left behind by a star like our Sun. It no longer fuses fuel and slowly cools.",
+    "neutronStar": "The collapsed core of a heavier star: more mass than the Sun squeezed into a ball roughly 20 km across, made mostly of neutrons.",
+    "schwarzschildRadius": "The radius of the event horizon of a non-rotating black hole, r = 2GM/c². For the Sun it would be about 3 km.",
+    "eventHorizon": "The boundary around a black hole beyond which nothing, not even light, can return to the outside.",
+    "accretionDisk": "A flat, swirling disk of gas orbiting a black hole. Friction heats it until it glows.",
+    "tidalForce": "The difference in gravity's pull between two nearby points, such as your head and your feet. Near a black hole it stretches objects along the direction of the fall.",
+    "spaghettification": "The stretching of an object into a long, thin shape by extreme tidal forces.",
+    "supermassive": "A black hole with millions to billions of times the Sun's mass, found at the centres of large galaxies.",
+    "ligo": "Laser Interferometer Gravitational-wave Observatory: detectors in the USA that measure the tiny stretching of space caused by passing gravitational waves."
   }
 }

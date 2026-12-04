@@ -6,6 +6,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Picker } from '../components/widgets/Picker'
 import { Readout } from '../components/widgets/Readout'
 import { Slider } from '../components/widgets/Slider'
@@ -26,7 +27,7 @@ export function Horizon() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.horizon.body')}</p>
+      <ChapterBody k="chapters.horizon.body" />
       <div className="widget">
         <Picker
           name="horizon-preset"

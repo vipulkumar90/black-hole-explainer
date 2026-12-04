@@ -7,6 +7,7 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Picker } from '../components/widgets/Picker'
 import { ScenePanel } from '../components/widgets/ScenePanel'
 import { Slider } from '../components/widgets/Slider'
@@ -22,7 +23,7 @@ export function Disk() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.disk.body')}</p>
+      <ChapterBody k="chapters.disk.body" />
       <div className="widget">
         <ScenePanel chapter="disk" orbit={orbit} doppler={doppler === 'on' ? 1 : 0} />
         <Slider

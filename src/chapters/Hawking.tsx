@@ -6,6 +6,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Readout } from '../components/widgets/Readout'
 import { Slider } from '../components/widgets/Slider'
 import { formatDuration, formatMass, formatSci } from '../components/widgets/format'
@@ -25,7 +26,7 @@ export function Hawking() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.hawking.body')}</p>
+      <ChapterBody k="chapters.hawking.body" />
       <div className="widget">
         <Slider
           id="hawking-mass"

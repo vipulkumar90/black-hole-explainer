@@ -7,6 +7,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Readout } from '../components/widgets/Readout'
 import { Slider } from '../components/widgets/Slider'
 import { formatNumber } from '../components/widgets/format'
@@ -34,7 +35,7 @@ export function Formation() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.formation.body')}</p>
+      <ChapterBody k="chapters.formation.body" />
       <div className="widget">
         <Slider
           id="formation-mass"

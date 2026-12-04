@@ -6,6 +6,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Meter } from '../components/widgets/Meter'
 import { Picker } from '../components/widgets/Picker'
 import { Readout } from '../components/widgets/Readout'
@@ -24,7 +25,7 @@ export function Escape() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.escape.body')}</p>
+      <ChapterBody k="chapters.escape.body" />
       <div className="widget">
         <Picker
           name="escape-object"

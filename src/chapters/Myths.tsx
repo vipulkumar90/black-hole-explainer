@@ -4,6 +4,7 @@
  */
 
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import '../components/widgets/widgets.css'
 
 const IDS = ['vacuum', 'escape', 'hole', 'crushed', 'unseen'] as const
@@ -12,7 +13,7 @@ export function Myths() {
   const { t } = useTranslation()
   return (
     <>
-      <p className="chapter__body">{t('chapters.myths.body')}</p>
+      <ChapterBody k="chapters.myths.body" />
       <div className="widget myths">
         {IDS.map((id) => (
           <details key={id} className="myth">

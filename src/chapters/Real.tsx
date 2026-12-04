@@ -7,6 +7,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChapterBody } from '../components/Glossary'
 import { Picker } from '../components/widgets/Picker'
 import { Readout } from '../components/widgets/Readout'
 import { formatLength, formatMass } from '../components/widgets/format'
@@ -25,7 +26,7 @@ export function Real() {
 
   return (
     <>
-      <p className="chapter__body">{t('chapters.real.body')}</p>
+      <ChapterBody k="chapters.real.body" />
       <div className="widget">
         <Picker
           name="real-bh"
