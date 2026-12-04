@@ -1,0 +1,34 @@
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+  transition: border-color var(--dur-ui) var(--ease-out);
+}
+.theme-toggle:hover {
+  border-color: var(--accent);
+}
+
+.theme-toggle__shadow {
+  transition: transform var(--dur-panel) var(--ease-out);
+  transform: translate(10px, -10px); /* light: shadow off the disc → full sun */
+}
+.theme-toggle__rays {
+  transition:
+    opacity var(--dur-panel) var(--ease-out),
+    transform var(--dur-panel) var(--ease-out);
+  transform-origin: 12px 12px;
+}
+
+[data-theme='dark'] .theme-toggle__shadow {
+  transform: translate(0, 0); /* dark: shadow covers → crescent moon */
+}
+[data-theme='dark'] .theme-toggle__rays {
+  opacity: 0;
+  transform: rotate(-45deg) scale(0.6);
+}

@@ -1,0 +1,87 @@
+/* Design tokens: see ~/.claude/skills/design-taste. Components use these, never raw values. */
+
+:root {
+  /* Type */
+  --font-display: 'Space Grotesk', 'Zen Kaku Gothic New', system-ui, sans-serif;
+  --font-text: 'Inter Tight', 'Zen Kaku Gothic New', system-ui, sans-serif;
+  --font-jp: 'Zen Kaku Gothic New', system-ui, sans-serif;
+
+  /* Fluid scale, ratio ~1.25 (min @375px → max @1440px) */
+  --step--1: clamp(0.8rem, 0.78rem + 0.1vw, 0.875rem);
+  --step-0: clamp(1rem, 0.96rem + 0.19vw, 1.125rem);
+  --step-1: clamp(1.25rem, 1.18rem + 0.33vw, 1.45rem);
+  --step-2: clamp(1.56rem, 1.43rem + 0.56vw, 1.9rem);
+  --step-3: clamp(1.95rem, 1.72rem + 0.98vw, 2.6rem);
+  --step-4: clamp(2.44rem, 2.03rem + 1.75vw, 3.6rem);
+  --step-5: clamp(3.05rem, 2.32rem + 3.1vw, 5.2rem);
+
+  /* Space (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --space-10: 128px;
+
+  /* Shape */
+  --radius-ui: 4px;
+  --radius-pill: 999px;
+  --tap: 44px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-ui: 150ms;
+  --dur-panel: 400ms;
+  --dur-story: 800ms;
+
+  /* Layout */
+  --topbar-h: 56px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* Dark: "quiet planetarium at night" (default) */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #07080c;
+  --surface: #10121a;
+  --surface-2: #171a24;
+  --text: #e9e6df;
+  --muted: #8b8a93;
+  --accent: #ff7a2f;
+  --accent-soft: #ffb27a;
+  --on-accent: #07080c;
+  --hairline: color-mix(in oklab, var(--text) 12%, transparent);
+  --scrim: color-mix(in oklab, var(--bg) 72%, transparent);
+}
+
+/* Light: "printed science book" */
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f1ea;
+  --surface: #ebe6dc;
+  --surface-2: #e2dccf;
+  --text: #16151a;
+  --muted: #6b6861;
+  --accent: #a8430a;
+  --accent-soft: #d0661f;
+  --on-accent: #f4f1ea;
+  --hairline: color-mix(in oklab, var(--text) 14%, transparent);
+  --scrim: color-mix(in oklab, var(--bg) 80%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-ui: 0ms;
+    --dur-panel: 0ms;
+    --dur-story: 0ms;
+  }
+}

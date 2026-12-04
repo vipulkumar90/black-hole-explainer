@@ -1,0 +1,39 @@
+import { useCallback, useEffect, useState } from 'react'
+
+export type Theme = 'light' | 'dark'
+
+/** Same key as the inline script in index.html. Prefixed: all github.io projects share localStorage. */
+export const THEME_KEY = 'bhx-theme'
+
+const root = () => document.documentElement
+const current = (): Theme => (root().dataset.theme === 'light' ? 'light' : 'dark')
+
+export function useTheme() {
+  const [theme, setThemeState] = useState<Theme>(current)
+
+  const setTheme = useCallback((next: Theme) => {
+    root().dataset.theme = next
+    try {
+      localStorage.setItem(THEME_KEY, next)
+    } catch {
+      /* private mode: theme still applies for this visit */
+    }
+    setThemeState(next)
+  }, [])
+
+  // Follow OS changes only while the user hasn't chosen explicitly.
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: light)')
+    const onChange = () => {
+      if (localStorage.getItem(THEME_KEY)) return
+      root().dataset.theme = mq.matches ? 'light' : 'dark'
+      setThemeState(current())
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const toggle = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme])
+
+  return { theme, setTheme, toggle }
+}
