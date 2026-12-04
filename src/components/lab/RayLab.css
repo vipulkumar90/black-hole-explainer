@@ -1,0 +1,92 @@
+/* Light-ray lab. The picture is a dark plate in both themes; everything around it follows the page theme. */
+.raylab {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+.raylab__stage {
+  position: relative;
+  overflow: hidden;
+  background: #07080c;
+  border-radius: var(--radius-ui);
+}
+.raylab__canvas {
+  display: block;
+  touch-action: none; /* dragging up and down aims the ray: stop the page scrolling under the finger */
+  cursor: ns-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.raylab__hint {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: var(--space-5) var(--space-4) var(--space-2);
+  background: linear-gradient(to top, rgb(0 0 0 / 0.65), transparent);
+  color: #e9e6df;
+  font-size: var(--step--1);
+  text-align: center;
+  pointer-events: none;
+}
+.raylab__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+.raylab__legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* a short coloured line on a dark chip in front of each label: the same look as on the canvas, readable on a light page too */
+.raylab__legend li::before {
+  content: '';
+  width: 1.7rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--swatch), var(--swatch)) center / 78% 3px no-repeat,
+    #07080c;
+}
+.raylab__legend [data-kind='escaped'] {
+  --swatch: #cfe0ff;
+}
+.raylab__legend [data-kind='looped'] {
+  --swatch: #ffc65a;
+}
+.raylab__legend [data-kind='swallowed'] {
+  --swatch: #e8643c;
+}
+/* the dashed "no gravity" guide: dashes made from a repeating gradient */
+.raylab__legend [data-kind='guide']::before {
+  background:
+    repeating-linear-gradient(90deg, rgb(233 230 223 / 0.7) 0 4px, transparent 4px 8px) center / 78% 2px no-repeat,
+    #07080c;
+}
+.raylab__outcome {
+  min-height: 3lh; /* room for the longest sentence, so the controls below do not jump */
+  margin: 0;
+  font-size: var(--step-0);
+  line-height: 1.5;
+}
+.raylab__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.raylab__caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.55;
+  max-width: 60ch;
+}
+.raylab .btn[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}

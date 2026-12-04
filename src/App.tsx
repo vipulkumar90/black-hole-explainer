@@ -3,6 +3,7 @@
  *
  * Pages:  "/"        → StoryPage   (scrolling explainer)
  *         "/sandbox" → SandboxPage (free-play black hole)
+ *         "/lab"     → LabPage     (small experiments; "/lab/rays" is the light-ray lab)
  * The active story chapter is tracked here because both the top bar (phone chapter menu)
  * and the story page (desktop rail) need it.
  */
@@ -18,6 +19,8 @@ import './styles/layout.css'
 // The story is the landing page, so it ships in the main bundle. The other pages load when first visited.
 const SandboxPage = lazy(() => import('./pages/SandboxPage').then((m) => ({ default: m.SandboxPage })))
 const QuizPage = lazy(() => import('./pages/QuizPage').then((m) => ({ default: m.QuizPage })))
+const LabPage = lazy(() => import('./pages/LabPage').then((m) => ({ default: m.LabPage })))
+const RayLabPage = lazy(() => import('./pages/RayLabPage').then((m) => ({ default: m.RayLabPage })))
 const SourcesPage = lazy(() => import('./pages/SourcesPage').then((m) => ({ default: m.SourcesPage })))
 
 function Shell() {
@@ -52,6 +55,8 @@ function Shell() {
           <Routes>
             <Route path="/" element={<StoryPage active={active} />} />
             <Route path="/sandbox" element={<SandboxPage />} />
+            <Route path="/lab" element={<LabPage />} />
+            <Route path="/lab/rays" element={<RayLabPage />} />
             <Route path="/quiz" element={<QuizPage />} />
             <Route path="/sources" element={<SourcesPage />} />
             <Route path="*" element={<StoryPage active={active} />} />
@@ -61,6 +66,7 @@ function Shell() {
       {pathname !== '/sandbox' && (
         <footer className="footer">
           <span>{t('footer.madeBy')}</span>
+          <Link to="/lab">{t('footer.lab')}</Link>
           <Link to="/quiz">{t('footer.quiz')}</Link>
           <Link to="/sources">{t('footer.sources')}</Link>
           <a href="https://github.com/vipulkumar90/black-hole-explainer">{t('footer.source')}</a>

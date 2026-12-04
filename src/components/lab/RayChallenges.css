@@ -1,0 +1,66 @@
+/* The three challenges: a plain list, a ruled line between items, a quiet "Done" when met */
+.raychallenges {
+  margin-top: var(--space-7);
+}
+.raychallenges__lede {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--step--1);
+  max-width: 52ch;
+}
+.raychallenges__list {
+  display: grid;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.raychallenges__list li {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--hairline);
+}
+.raychallenges__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+}
+.raychallenges__title {
+  font-weight: 500;
+}
+:lang(ja) .raychallenges__title {
+  font-weight: 700;
+}
+.raychallenges__status {
+  color: var(--accent);
+  font-size: var(--step--1);
+  font-weight: 500;
+}
+.raychallenges__text,
+.raychallenges__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.55;
+  max-width: 56ch;
+}
+.raychallenges__hint {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+}
+.raychallenges__hint-btn {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--step--1);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}

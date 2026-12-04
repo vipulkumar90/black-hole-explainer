@@ -11,7 +11,8 @@
     "language": "Language",
     "progress": "Reading progress",
     "primary": "Main",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "lab": "Lab"
   },
   "theme": {
     "toDark": "Switch to dark mode",
@@ -304,7 +305,8 @@
     "madeBy": "Built by Vipul Kumar",
     "source": "Source on GitHub",
     "quiz": "Quiz",
-    "sources": "Sources"
+    "sources": "Sources",
+    "lab": "Lab"
   },
   "scene": {
     "alt": "A black hole rendered live: a dark shadow ringed by a thin bright circle, with a glowing disk of gas that appears to wrap over and under it.",
@@ -476,6 +478,62 @@
       "fonts": "Typefaces: Space Grotesk, Inter Tight and Zen Kaku Gothic New (SIL Open Font License), self-hosted through Fontsource.",
       "tech": "Built with React, TypeScript, Vite, i18next and react-router. The black hole is drawn with raw WebGL2.",
       "original": "The shader, the text and the widgets are original. No third-party images are used."
+    }
+  },
+  "lab": {
+    "title": "Lab",
+    "lede": "Small experiments to poke at. They sit beside the story, so nothing here changes it.",
+    "back": "Back to the Lab",
+    "cards": {
+      "rays": {
+        "title": "Light-ray lab",
+        "text": "Fire beams of light past a black hole and see which ones escape, which loop around it, and which are swallowed."
+      }
+    },
+    "rays": {
+      "hint": "Drag up or down on the picture to aim the ray.",
+      "legendLabel": "Colour key",
+      "legend": {
+        "escaped": "Passes by",
+        "looped": "Swings back round",
+        "swallowed": "Swallowed",
+        "guide": "Path without gravity"
+      },
+      "aim": "Aim",
+      "aimValue": "{{n}} horizon radii off-centre",
+      "outcome": {
+        "swallowed": "Swallowed: this ray crossed the event horizon and never came out.",
+        "escaped": "Bent by {{deg}}°: it passes by and keeps going.",
+        "looped": "Swung back round the hole: bent by {{deg}}° ({{turns}} turns) before it got away.",
+        "edge": "Right at the edge of the shadow."
+      },
+      "fire": "Fire a beam",
+      "clear": "Clear the beam",
+      "caption": "Seen from above. The black disk is the event horizon. The orange ring is where light can circle the hole, and the dashed white circle is the edge of the shadow, about 2.6 times the horizon's radius: aim inside it and the light is lost.",
+      "challenges": {
+        "title": "Three challenges",
+        "lede": "No score and no timer, just a nudge to try things. The slider's arrow keys aim in small steps.",
+        "done": "Done",
+        "todo": "Not done yet",
+        "hint": "Show a hint",
+        "items": {
+          "pass": {
+            "title": "Let a ray pass by",
+            "text": "Aim so the ray is bent only a little and keeps going.",
+            "hint": "Aim far from the centre. The wider you aim, the less gravity bends the light."
+          },
+          "turn": {
+            "title": "Bend a ray by more than a right angle",
+            "text": "Get close enough to the hole that the light turns through more than 90°.",
+            "hint": "Aim just outside the dashed circle. Around 3 horizon radii off-centre bends light by about 100°."
+          },
+          "edge": {
+            "title": "Find the edge of the shadow",
+            "text": "Aim within 0.1 horizon radii of the shadow's edge without being swallowed.",
+            "hint": "The edge is about 2.6 horizon radii off-centre. Use the slider's arrow keys to creep up on it from outside."
+          }
+        }
+      }
     }
   }
 }
