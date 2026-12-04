@@ -85,7 +85,7 @@ export function formatLength(m: number, lang: string): string {
   // km: 2 decimals for small values, otherwise 3 significant figures (a horizon of 12,698,975 km is false precision)
   if (m < 0.1 * AU)
     return `${formatNumber(m < 1e4 ? m / 1e3 : Number((m / 1e3).toPrecision(3)), lang, m < 1e4 ? 2 : 0)} km`
-  return `${formatNumber(m / AU, lang, 2)} AU`
+  return `${formatNumber(m / AU, lang, m / AU < 10 ? 2 : 0)} AU`
 }
 
 /** A mass in kg as solar masses when it is at least 0.01 M☉, otherwise scientific kilograms. */

@@ -12,6 +12,7 @@ import { Falling } from './Falling'
 import { Formation } from './Formation'
 import { Horizon } from './Horizon'
 import { Lensing } from './Lensing'
+import { Real } from './Real'
 import { Time } from './Time'
 
 export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
@@ -22,4 +23,5 @@ export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {
   disk: Disk,
   time: Time,
   falling: Falling,
+  real: Real,
 }
