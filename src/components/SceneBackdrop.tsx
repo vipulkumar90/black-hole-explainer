@@ -9,7 +9,7 @@
  * Used by StoryPage (fixed, full screen) and SandboxPage (inside the stage).
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BlackHoleRenderer } from '../scene/BlackHoleRenderer'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
@@ -68,6 +68,7 @@ export function SceneBackdrop({
   const peekRef = useRef(peek)
   const [shifted, setShifted] = useState(false) // true after the first peek change: from then on, fade between layouts
   const syncRef = useRef<() => void>(() => {})
+  const measureRef = useRef<() => void>(() => {}) // re-frames the hole for the element's current size and layout
   const [view, setView] = useState<View | null>(null)
   const [webgl, setWebgl] = useState(true)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)') // re-creates the renderer if it changes
@@ -91,9 +92,13 @@ export function SceneBackdrop({
     pausedRef.current = paused
     syncRef.current()
   }, [paused])
-  useEffect(() => {
+  // The peek flag changes the element's size AND how the hole is framed. A ResizeObserver callback can run before
+  // this effect, so on its own it could frame the new size with the old layout and nothing would correct it: re-measure
+  // here, after the DOM has the new class and before the browser paints.
+  useLayoutEffect(() => {
     if (peekRef.current !== peek) setShifted(true)
     peekRef.current = peek
+    measureRef.current()
   }, [peek])
 
   useEffect(() => {
@@ -114,8 +119,10 @@ export function SceneBackdrop({
     renderer.setDoppler(dopplerRef.current, true)
     rendererRef.current = renderer
 
-    const ro = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
+    const measure = () => {
+      const width = el.clientWidth
+      const height = el.clientHeight
+      if (!width || !height) return
       const v = computeView(
         width,
         height,
@@ -125,7 +132,9 @@ export function SceneBackdrop({
       )
       renderer.setView(v, width, height)
       setView(v)
-    })
+    }
+    measureRef.current = measure
+    const ro = new ResizeObserver(measure)
     ro.observe(el)
 
     // Pause when off screen or the tab is hidden: a ray-marcher is not free.
@@ -147,6 +156,7 @@ export function SceneBackdrop({
       document.removeEventListener('visibilitychange', sync)
       rendererRef.current = null
       syncRef.current = () => {}
+      measureRef.current = () => {}
       renderer.dispose()
     }
   }, [variant, reducedMotion])
