@@ -65,8 +65,11 @@ Every source file starts with a short comment explaining what it does and how it
 npm install
 npm run dev      # http://localhost:5173/black-hole-explainer/
 npm test         # unit tests (physics, formatting, quiz, translations)
+npm run test:mobile   # phone scroll check in Chromium/WebKit/Firefox (needs `npm run preview` running)
 npm run build    # production build into dist/
 ```
+
+Tip: add `?debug` to the address (e.g. `/#/?debug`) to see the render size and frame rate on screen.
 
 ## License
 Code: MIT. Images of real black holes are credited to their sources on the site's Sources page.

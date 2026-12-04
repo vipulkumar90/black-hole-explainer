@@ -97,8 +97,8 @@ vec4 diskSample(vec3 p, vec3 rayDir) {
   // atan() jumps from +π to −π on the −x axis, which would leave a hard seam in the noise. Just past −π,
   // fade to the sample from one full turn later (phi + 2π): that matches the value at +π, so the texture closes.
   float seam = 1.0 - smoothstep(-PI, -PI + 0.8, phi);
-  float streaks = mix(fbm(vec2(r * 1.6, swirl * 3.0 + r * 0.6)),
-                      fbm(vec2(r * 1.6, (swirl + 2.0 * PI) * 3.0 + r * 0.6)), seam);
+  float streaks = fbm(vec2(r * 1.6, swirl * 3.0 + r * 0.6));
+  if (seam > 0.0) streaks = mix(streaks, fbm(vec2(r * 1.6, (swirl + 2.0 * PI) * 3.0 + r * 0.6)), seam); // only near the seam
   streaks = 0.55 + 0.9 * streaks * streaks;
 
   // temperature falls with radius (thin-disk T ∝ r^-3/4)
@@ -180,6 +180,8 @@ void main() {
     float ring = exp(-rd * rd) * smoothstep(0.6667, 0.75, uGravity);
     float side = 0.55 + 0.45 * (1.0 - smoothstep(-0.6, 0.6, uv.x / max(length(uv), 1e-4))); // Doppler: brighter where gas approaches
     col += trans * vec3(1.0, 0.8, 0.58) * ring * side * 1.35;
+    // A faint glow hugging the shadow edge (light scattered in the eye and the lens, which a real photo shows).
+    col += trans * vec3(1.0, 0.62, 0.34) * 0.07 * exp(-max(b - bRing, 0.0) * 1.2) * side;
   }
 
   col = aces(col * 1.1);

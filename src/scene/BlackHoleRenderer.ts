@@ -12,7 +12,20 @@
 
 import fragSrc from './blackhole.frag.glsl?raw'
 import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
+import { showHud } from './hud'
 import type { View } from './view'
+
+/** localStorage key: how many pixels per frame this device kept up with last time (see adapt). */
+const SPEED_KEY = 'bhx-render-px'
+const MIN_SCALE = 0.5
+const readSpeed = () => {
+  try {
+    const n = Number(localStorage.getItem(SPEED_KEY))
+    return n > 0 ? n : 0
+  } catch {
+    return 0
+  }
+}
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -77,6 +90,9 @@ export class BlackHoleRenderer {
   private readonly frameBudget: number // ms per frame we aim for (16.7 at 60 fps, 33.3 at the 30 fps cap)
   private frameTimes: number[] = []
   private firstAdapt = true
+  private sustained = readSpeed() // render pixels per frame the device kept up with (0 = unknown)
+  private sized = false // the first resize picks its scale from `sustained`
+  private fps = 0
 
   /** Returns null when WebGL2 is unavailable or the shader fails, so the caller can show the static fallback. */
   static create(canvas: HTMLCanvasElement, opts: Options): BlackHoleRenderer | null {
@@ -94,10 +110,12 @@ export class BlackHoleRenderer {
     this.canvas = canvas
     this.opts = opts
     this.gl = gl
-    const dpr = Math.min(devicePixelRatio || 1, 1.5)
-    // Ray marching is per-pixel expensive: start below native resolution, more so on phones.
-    this.maxScale = dpr * (opts.coarsePointer ? 0.6 : 0.85)
-    this.scale = this.maxScale
+    // Ray marching is per-pixel expensive, so render a little below native resolution. Phones get a higher ceiling than
+    // before (pixel ratio up to 2): the pinned scene is a small strip there, so it can afford the pixels, and the
+    // governor below backs off on a phone that can't.
+    const dpr = Math.min(devicePixelRatio || 1, opts.coarsePointer ? 2 : 1.5)
+    this.maxScale = dpr * (opts.coarsePointer ? 0.9 : 0.85)
+    this.scale = Math.min(this.maxScale, 1.1) // until the first size is known (see resize)
     this.steps = opts.coarsePointer ? 180 : 300
     this.frameBudget = opts.coarsePointer ? 1000 / 30 : 1000 / 60
     this.initGL()
@@ -250,6 +268,13 @@ export class BlackHoleRenderer {
   pause() {
     this.running = false
     cancelAnimationFrame(this.raf)
+    if (this.sustained) {
+      try {
+        localStorage.setItem(SPEED_KEY, String(Math.round(this.sustained)))
+      } catch {
+        /* storage blocked: the governor just starts from the default next time */
+      }
+    }
   }
 
   dispose() {
@@ -284,6 +309,13 @@ export class BlackHoleRenderer {
   }
 
   private resize() {
+    if (!this.sized) {
+      // First size: start where this device ended up last time, or at a safe middle on a first visit.
+      this.sized = true
+      if (this.sustained) {
+        this.scale = Math.min(this.maxScale, Math.max(MIN_SCALE, Math.sqrt(this.sustained / (this.cssW * this.cssH))))
+      }
+    }
     const w = Math.max(1, Math.round(this.cssW * this.scale))
     const h = Math.max(1, Math.round(this.cssH * this.scale))
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -341,10 +373,24 @@ export class BlackHoleRenderer {
     this.firstAdapt = false
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
     this.frameTimes = []
+    this.fps = 1000 / avg
     const before = this.scale
-    if (avg > this.frameBudget * 1.45) this.scale = Math.max(0.45, this.scale * 0.82)
-    else if (avg < this.frameBudget * 1.11) this.scale = Math.min(this.maxScale, this.scale * 1.08)
+    const px = this.canvas.width * this.canvas.height
+    if (avg > this.frameBudget * 1.45) {
+      this.scale = Math.max(MIN_SCALE, this.scale * 0.82)
+      this.sustained = px * 0.82
+    } else if (avg < this.frameBudget * 1.11) {
+      this.scale = Math.min(this.maxScale, this.scale * 1.1)
+      this.sustained = Math.max(this.sustained, px)
+    }
     if (this.scale !== before) this.resize()
+    showHud(
+      `${this.canvas.width}x${this.canvas.height} px  scale ${this.scale.toFixed(2)}/${this.maxScale.toFixed(2)}
+` +
+        `css ${Math.round(this.cssW)}x${Math.round(this.cssH)}  dpr ${devicePixelRatio}  steps ${this.steps}
+` +
+        `${this.fps.toFixed(0)} fps (target ${(1000 / this.frameBudget).toFixed(0)})`,
+    )
   }
 }
 
