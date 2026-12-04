@@ -140,3 +140,69 @@ describe('the star', () => {
     expect(slope).toBeLessThan(-1.3)
   }, 120000)
 })
+
+describe('shock stand-in (radial damping that conserves angular momentum)', () => {
+  const sun = { massRatio: 1 / 4.3e6, radius: 0.055 }
+  const L = (sim: TdeSim, i: number) => {
+    const p = [sim.pos[3 * i], sim.pos[3 * i + 1], sim.pos[3 * i + 2]]
+    const v = [sim.vel[3 * i], sim.vel[3 * i + 1], sim.vel[3 * i + 2]]
+    return [p[1] * v[2] - p[2] * v[1], p[2] * v[0] - p[0] * v[2], p[0] * v[1] - p[1] * v[0]]
+  }
+
+  it('does not change angular momentum, never raises energy, and turns the lost energy into heat', () => {
+    const sim = new TdeSim(300, { ...sun, beta: 2, damping: 0.02 })
+    // put the particles on a fresh eccentric orbit near the hole so they are inside the damping region
+    for (let i = 0; i < 300; i++) {
+      sim.pos.set([6 + 0.01 * i, 0, 0], 3 * i)
+      sim.vel.set([0.05, 0.25, 0.01 * (i % 3)], 3 * i)
+    }
+    const L0 = Array.from({ length: 300 }, (_, i) => L(sim, i))
+    const e0 = Array.from(sim.orbitalEnergies())
+    sim.dissipate(1)
+    const e1 = sim.orbitalEnergies()
+    let heat = 0
+    for (let i = 0; i < 300; i++) {
+      const L1 = L(sim, i)
+      for (let k = 0; k < 3; k++) expect(L1[k]).toBeCloseTo(L0[i][k], 12)
+      expect(e1[i]).toBeLessThanOrEqual(e0[i] + 1e-15)
+      expect(sim.heat[i]).toBeCloseTo(e0[i] - e1[i], 12) // heat gained = energy lost
+      heat += sim.heat[i]
+    }
+    expect(heat).toBeGreaterThan(0)
+  })
+
+  it('an eccentric orbit under damping circularises at the radius its angular momentum allows', () => {
+    const sim = new TdeSim(1, { ...sun, beta: 2, damping: 0.02, dampingReach: 100 })
+    // eccentric bound orbit: apoapsis 20 with a sideways speed well below circular
+    sim.pos.set([20, 0, 0])
+    sim.vel.set([0, 0.2, 0])
+    const L0 = 20 * 0.2
+    // bypass the "after periapsis" switch: damp directly each step, with the same leapfrog as the real run
+    const a = new Float64Array(3)
+    const dt = 0.05
+    let [rMin, rMax] = [1e9, 0]
+    for (let i = 0; i < 400000; i++) {
+      const x = sim.pos.slice(0, 3)
+      pwAcceleration(x[0], x[1], x[2], a)
+      for (let k = 0; k < 3; k++) sim.vel[k] += 0.5 * dt * a[k]
+      for (let k = 0; k < 3; k++) sim.pos[k] += dt * sim.vel[k]
+      pwAcceleration(sim.pos[0], sim.pos[1], sim.pos[2], a)
+      for (let k = 0; k < 3; k++) sim.vel[k] += 0.5 * dt * a[k]
+      sim.dissipate(dt)
+      if (i > 390000) {
+        const r = Math.hypot(sim.pos[0], sim.pos[1], sim.pos[2])
+        rMin = Math.min(rMin, r)
+        rMax = Math.max(rMax, r)
+      }
+    }
+    // circular radius for this L: L² = GM r³/(r-1)², solved by bisection
+    let [lo, hi] = [3, 40]
+    for (let k = 0; k < 80; k++) {
+      const mid = (lo + hi) / 2
+      if ((GM * mid ** 3) / ((mid - 1) * (mid - 1)) < L0 * L0) lo = mid
+      else hi = mid
+    }
+    expect((rMax - rMin) / rMax).toBeLessThan(0.02) // circular
+    expect(Math.abs((rMax + rMin) / 2 - lo) / lo).toBeLessThan(0.03) // at the radius L allows
+  })
+})

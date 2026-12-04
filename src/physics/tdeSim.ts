@@ -10,6 +10,9 @@
  *    stable circular orbit at r = 3 (exactly the Schwarzschild value, 6GM/c²), and it makes orbits precess.
  *  - Time stepping: leapfrog (kick-drift-kick), which conserves energy over many orbits.
  * What is modelled (and said so on the page):
+ *  - Shocks: where the returning stream crosses itself near the hole, gas loses its RADIAL motion but keeps its angular
+ *    momentum (see `dissipate`), so it settles onto a circular orbit at the radius that angular momentum allows, and the
+ *    lost kinetic energy becomes heat. This is the standard "circularisation" picture; the rate is a made-up constant.
  *  - The star's own gravity is "mean-field": each particle feels a Plummer-sphere pull toward the star's centre, weighted
  *    by the fraction of particles still near that centre. The star is held together until the tide beats its own gravity
  *    (inside r_t = R (M/m)^(1/3), as the physics says), then it is torn, with no script. Gas pressure and shocks are not
@@ -43,7 +46,14 @@ export type StarParams = {
   beta: number
   /** Start this many tidal radii out (the tide is negligible there). */
   startFactor?: number
+  /** Radial-motion damping rate [1/(r_s/c)] near the hole once the star has passed periapsis; 0 (default) switches it off. */
+  damping?: number
+  /** Damping acts inside this many periapsis distances (the dense, colliding region). Default 3. */
+  dampingReach?: number
 }
+
+/** How fast heat radiates away [r_s/c]: a particle's glow fades over about this long. */
+export const COOLING_TIME = 300
 
 /** Tidal radius [r_s]: R (M/m)^(1/3). */
 export const tidalRadius = (p: Pick<StarParams, 'massRatio' | 'radius'>): number =>
@@ -72,6 +82,8 @@ export class TdeSim {
   /** The star's centre (mean position of the particles still near it) and the fraction of particles still there. */
   readonly centre = new Float64Array(3)
   boundFraction = 1
+  /** Heat per particle (specific energy dissipated and not yet radiated): drives colour and brightness. */
+  readonly heat: Float64Array
 
   private readonly a = new Float64Array(3)
   private readonly plummer: number // Plummer scale length
@@ -80,12 +92,13 @@ export class TdeSim {
 
   constructor(n: number, params: StarParams, seed = 1) {
     this.n = n
-    this.params = { startFactor: 4, ...params }
+    this.params = { startFactor: 4, damping: 0, dampingReach: 3, ...params }
     this.rt = tidalRadius(params)
     this.gm = GM * params.massRatio
     this.plummer = 0.35 * params.radius
     this.pos = new Float64Array(3 * n)
     this.vel = new Float64Array(3 * n)
+    this.heat = new Float64Array(n)
 
     // 1. The star's centre on a parabolic orbit: start at periapsis and integrate BACKWARD until it is startFactor·r_t away.
     const rp = this.rt / params.beta
@@ -215,6 +228,47 @@ export class TdeSim {
       vel[3 * i + 2] += 0.5 * dt * this.a[2]
     }
     this.time += dt
+    if (this.params.damping > 0 && this.pastPeriapsis()) this.dissipate(dt)
+    const cool = Math.exp(-dt / COOLING_TIME)
+    for (let i = 0; i < n; i++) this.heat[i] *= cool
+  }
+
+  /** True once the star's centre has passed periapsis and is moving outward again. */
+  private periapsisPassed = false
+  private pastPeriapsis(): boolean {
+    if (!this.periapsisPassed) {
+      const r = Math.hypot(this.centre[0], this.centre[1], this.centre[2])
+      const vr = this.centre[0] * this.vel[0] + this.centre[1] * this.vel[1] + this.centre[2] * this.vel[2]
+      if (r < (this.rt / this.params.beta) * 1.05 && vr > 0) this.periapsisPassed = true
+    }
+    return this.periapsisPassed
+  }
+
+  /**
+   * Shock stand-in: inside `dampingReach` periapsis distances, scale each particle's radial velocity by exp(-λ dt).
+   * The sideways part is untouched, so angular momentum r × v is conserved exactly; the kinetic energy removed is added
+   * to the particle's heat. Energy never increases.
+   */
+  dissipate(dt: number): void {
+    const reach = this.params.dampingReach * (this.rt / this.params.beta)
+    const k = Math.exp(-this.params.damping * dt)
+    for (let i = 0; i < this.n; i++) {
+      const x = this.pos[3 * i]
+      const y = this.pos[3 * i + 1]
+      const z = this.pos[3 * i + 2]
+      const r2 = x * x + y * y + z * z
+      if (r2 <= 1.0001 || r2 > reach * reach) continue
+      const vx = this.vel[3 * i]
+      const vy = this.vel[3 * i + 1]
+      const vz = this.vel[3 * i + 2]
+      const vr = (x * vx + y * vy + z * vz) / Math.sqrt(r2) // radial speed
+      const dv = vr * (k - 1) // change in radial speed (negative when moving outward)
+      const r = Math.sqrt(r2)
+      this.vel[3 * i] += (dv * x) / r
+      this.vel[3 * i + 1] += (dv * y) / r
+      this.vel[3 * i + 2] += (dv * z) / r
+      this.heat[i] += 0.5 * vr * vr * (1 - k * k)
+    }
   }
 
   /** Specific orbital energy of each particle about the black hole (negative: bound). Swallowed ones are NaN. */
