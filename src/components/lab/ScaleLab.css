@@ -1,0 +1,79 @@
+/* Scale ladder */
+.scalelab {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+.scalelab__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.scalelab__preset[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+/* The ruler: a log scale of length with a tick for each familiar thing and a pin for the horizon radius */
+.scalelab__ruler {
+  position: relative;
+  height: 5.4rem;
+  margin: 0 var(--space-3);
+}
+.scalelab__track {
+  position: absolute;
+  inset: 1.4rem 0 auto;
+  height: 2px;
+  background: var(--hairline);
+}
+.scalelab__tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+.scalelab__tick i {
+  width: 1px;
+  height: 0.9rem;
+  margin-top: 0.95rem;
+  background: currentColor;
+}
+.scalelab__tick b {
+  font-weight: 400;
+  order: -1; /* the label above the tick */
+  position: absolute;
+  top: -0.2rem;
+}
+.scalelab__tick:nth-child(even) b {
+  top: 3.6rem; /* staggered below the track so neighbouring labels never collide */
+}
+.scalelab__tick.is-near {
+  color: var(--text);
+}
+.scalelab__pin {
+  position: absolute;
+  top: 2rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--accent);
+  transform: translate(-50%, 0);
+}
+.scalelab__sentence {
+  margin: 0;
+  max-width: 60ch;
+  min-height: 3.2em;
+}
+.scalelab__fine {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+  max-width: 60ch;
+}

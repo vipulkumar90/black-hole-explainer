@@ -138,7 +138,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
 // ---- lab: Einstein ring
 {
   const p = await newPage({ device: devices['Pixel 7'] })
-  await p.goto(BASE + '#/lab/ring', '#/lab/merger', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/ring', '#/lab/merger', '#/lab/scale', { waitUntil: 'networkidle' })
   await p.locator('#ring-x').fill('0')
   await p.locator('#ring-y').fill('0')
   check('ring: lined up says full ring', /full ring/.test(await text(p, '.ringlab__outcome')))
@@ -171,7 +171,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   })
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
-  await p.goto(BASE + '#/lab/merger', { waitUntil: 'networkidle' })
+  await p.goto(BASE + '#/lab/merger', '#/lab/scale', { waitUntil: 'networkidle' })
   await p.waitForTimeout(500)
   check('merger: no sound before Play', (await p.evaluate(() => window.__starts)) === 0)
   await p.locator('.mergerlab__controls .btn').click()
@@ -187,10 +187,38 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   )
 }
 
+// ---- lab: scale ladder
+{
+  const p = await newPage({ device: devices['Pixel 7'] })
+  await p.goto(BASE + '#/lab/scale', { waitUntil: 'networkidle' })
+  await p.locator('.scalelab__preset').nth(1).click() // the Sun's mass
+  check(
+    "scale: the Sun's horizon reads about 3 km",
+    /2\.95 km|2,95\d? km|2\.95/.test(await text(p, '.readouts')),
+    await text(p, '.readouts'),
+  )
+  await p.locator('.scalelab__preset').nth(3).click() // M87*
+  check(
+    'scale: M87* is thinner than water',
+    /thinner than water/.test(await text(p, '.readouts')),
+    await text(p, '.readouts'),
+  )
+}
+
 // ---- Japanese pages render and do not overflow
 {
   const p = await newPage({ device: devices['iPhone 15'], lang: 'ja' })
-  for (const route of ['', '#/sandbox', '#/lab', '#/lab/rays', '#/lab/ring', '#/lab/merger', '#/quiz', '#/sources']) {
+  for (const route of [
+    '',
+    '#/sandbox',
+    '#/lab',
+    '#/lab/rays',
+    '#/lab/ring',
+    '#/lab/merger',
+    '#/lab/scale',
+    '#/quiz',
+    '#/sources',
+  ]) {
     await p.goto(BASE + route, { waitUntil: 'networkidle' })
     check(
       `ja ${route || '#/'}: no overflow`,

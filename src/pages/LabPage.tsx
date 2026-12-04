@@ -13,6 +13,7 @@ const CARDS = [
   { id: 'rays', to: '/lab/rays' },
   { id: 'ring', to: '/lab/ring' },
   { id: 'merger', to: '/lab/merger' },
+  { id: 'scale', to: '/lab/scale' },
 ] as const
 
 export function LabPage() {

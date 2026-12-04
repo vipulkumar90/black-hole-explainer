@@ -28,3 +28,6 @@ export const ARCSEC_PER_RAD = (180 * 3600) / Math.PI
 
 /** G·M☉/c³ [s]: the Sun's mass as a time (4.925 μs), the natural unit for gravitational-wave chirps */
 export const SUN_TIME = (G * M_SUN) / C ** 3
+
+/** Astronomical unit [m] (IAU 2012: exact) */
+export const AU = 149_597_870_700

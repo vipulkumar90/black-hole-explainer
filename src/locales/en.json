@@ -496,6 +496,10 @@
       "merger": {
         "title": "Two black holes merge",
         "text": "Press play to hear the chirp of two black holes spiralling together, like the one LIGO caught in 2015."
+      },
+      "scale": {
+        "title": "Scale ladder",
+        "text": "Slide from a planet-mass black hole to a giant one and see how big its horizon really is."
       }
     },
     "rays": {
@@ -577,6 +581,45 @@
         "ring": "The new, single black hole rings like a struck bell and settles down within a few thousandths of a second."
       },
       "note": "The signal is modelled on GW150914, detected by LIGO on 14 September 2015: black holes of about 36 and 29 Suns whose wave swept from 35 to 250 hertz in roughly a fifth of a second, about 410 megaparsecs away. The sound is built from the standard chirp formula and the picture is a simplified sketch, not a simulation. Only the real pitch is physical: ‘higher pitch’ multiplies every frequency by 4 so phone speakers can play it, and you can turn it off."
+    },
+    "scale": {
+      "presets": "Jump to a size",
+      "preset": {
+        "earth": "Earth's mass",
+        "sun": "The Sun's mass",
+        "sgrA": "Sgr A*",
+        "m87": "M87*"
+      },
+      "mass": "Black hole mass",
+      "sentence": "The horizon is about {{ratio}} times the size of {{ref}}.",
+      "radius": "Horizon radius",
+      "shadow": "Shadow seen from far away (diameter)",
+      "density": "Average density inside",
+      "lessThanWater": "{{n}} kg per cubic metre: thinner than water",
+      "density_value": "{{n}} kg per cubic metre",
+      "density_note": "Average density falls as the mass grows. Above about {{n}} a black hole is, on average, less dense than water: the horizon is huge but the matter inside it is not squeezed.",
+      "ref": {
+        "marble": {
+          "name": "a marble (radius 7.5 mm)",
+          "short": "marble"
+        },
+        "earth": {
+          "name": "the Earth's radius",
+          "short": "Earth"
+        },
+        "sun": {
+          "name": "the Sun's radius",
+          "short": "Sun"
+        },
+        "earthOrbit": {
+          "name": "the Earth's distance from the Sun (1 AU)",
+          "short": "1 AU"
+        },
+        "neptuneOrbit": {
+          "name": "Neptune's distance from the Sun",
+          "short": "Neptune"
+        }
+      }
     }
   }
 }
