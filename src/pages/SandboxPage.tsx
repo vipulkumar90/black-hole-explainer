@@ -13,6 +13,7 @@ import { useSearchParams } from 'react-router'
 import { SceneBackdrop } from '../components/SceneBackdrop'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
 import { useOrbitControls } from '../scene/useOrbitControls'
+import '../styles/controls.css'
 import './SandboxPage.css'
 
 /** Which explanation goes under the gravity slider. Thresholds match the shader's physics (ring appears at g ≥ 2/3). */

@@ -1,0 +1,67 @@
+/**
+ * Tests for the widget number formatting and the log-slider mapping.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { M_SUN } from '../../physics/constants'
+import { formatLength, formatMass, formatNumber, formatSci } from './format'
+import { fromSlider, toSlider } from './logSlider'
+
+describe('formatSci', () => {
+  it.each([
+    [1.1e8, '1.1 × 10⁸'],
+    [6.2e-8, '6.2 × 10⁻⁸'],
+    [2e67, '2 × 10⁶⁷'],
+    [-3.4e5, '−3.4 × 10⁵'],
+  ])('formatSci(%d) = %s', (n, expected) => expect(formatSci(n, 'en')).toBe(expected))
+  it('handles zero and infinity', () => {
+    expect(formatSci(0, 'en')).toBe('0')
+    expect(formatSci(Infinity, 'en')).toBe('∞')
+  })
+  it('rounds the mantissa up cleanly (9.96e3 → 1 × 10⁴, not 10 × 10³)', () => {
+    expect(formatSci(9.96e3, 'en')).toBe('1 × 10⁴')
+  })
+})
+
+describe('formatLength', () => {
+  it('picks a readable unit', () => {
+    expect(formatLength(8.87e-3, 'en')).toBe('8.87 mm') // Earth's horizon
+    expect(formatLength(2954, 'en')).toBe('2.95 km') // the Sun's horizon
+    expect(formatLength(1.27e10, 'en')).toBe('12,700,000 km') // Sgr A*: below 0.1 AU, so still km
+    expect(formatLength(1.5e11, 'en')).toBe('1 AU')
+  })
+  it('uses scientific metres for tiny sizes and never throws on bad input', () => {
+    expect(formatLength(1.5e-27, 'en')).toBe('1.5 × 10⁻²⁷ m')
+    expect(formatLength(0, 'en')).toBe('0 m')
+    expect(() => formatLength(Number.NaN, 'en')).not.toThrow()
+  })
+})
+
+describe('formatMass', () => {
+  it('uses solar masses for stars and kilograms for small things', () => {
+    expect(formatMass(M_SUN, 'en')).toBe('1 M☉')
+    expect(formatMass(4.3e6 * M_SUN, 'en')).toBe('4,300,000 M☉')
+    expect(formatMass(1e3, 'en')).toBe('1 × 10³ kg')
+  })
+})
+
+describe('formatNumber', () => {
+  it('follows the language (Japanese and English both group thousands with commas)', () => {
+    expect(formatNumber(1234.5, 'en', 1)).toBe('1,234.5')
+    expect(formatNumber(1234.5, 'ja', 1)).toBe('1,234.5')
+  })
+})
+
+describe('log slider', () => {
+  it('maps the ends and the middle', () => {
+    expect(fromSlider(0, 1, 100)).toBeCloseTo(1, 10)
+    expect(fromSlider(1, 1, 100)).toBeCloseTo(100, 10)
+    expect(fromSlider(0.5, 1, 100)).toBeCloseTo(10, 10)
+  })
+  it('round-trips and clamps', () => {
+    for (const v of [0.5, 3, 25, 100]) expect(fromSlider(toSlider(v, 0.5, 100), 0.5, 100)).toBeCloseTo(v, 8)
+    expect(fromSlider(5, 1, 100)).toBeCloseTo(100, 10)
+    expect(toSlider(1e9, 1, 100)).toBe(1)
+    expect(toSlider(-4, 1, 100)).toBe(0)
+  })
+})

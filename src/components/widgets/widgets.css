@@ -1,0 +1,27 @@
+/* Layout pieces shared by the chapter widgets. A widget is an open "plate" under the text, set off by a
+   hairline rule, not a card: the story reads as one essay with instruments in the margin. */
+
+.widget {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--hairline);
+}
+
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.readout dt {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+.readout dd {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  line-height: 1.25;
+}

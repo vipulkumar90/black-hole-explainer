@@ -3,54 +3,90 @@
  * The black hole canvas stays pinned behind everything; the text scrolls over it.
  */
 
-import { useTranslation } from 'react-i18next'
-import { ChapterRail } from '../components/ChapterRail'
-import { SceneBackdrop } from '../components/SceneBackdrop'
-import { CHAPTERS, chapterDomId, scrollToChapter, type ChapterId } from '../content/chapters'
-import './StoryPage.css'
+import { useTranslation } from "react-i18next";
+import { ChapterRail } from "../components/ChapterRail";
+import { SceneBackdrop } from "../components/SceneBackdrop";
+import { CHAPTER_BODIES } from "../chapters";
+import {
+  CHAPTERS,
+  chapterDomId,
+  scrollToChapter,
+  sceneFor,
+  type ChapterId,
+} from "../content/chapters";
+import "./StoryPage.css";
 
 /**
  * "Plate and page": the live render is the plate (left / top), the explainer text is the page (right / below).
  * The page is one continuous column behind every section, so the story reads like a single essay.
  */
 export function StoryPage({ active }: { active: ChapterId | null }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation();
+  const scene = sceneFor(active); // the pinned black hole follows the chapter on screen
 
   return (
     <>
-      <SceneBackdrop showCallouts={active === null} />
+      <SceneBackdrop
+        showCallouts={active === null}
+        orbit={scene.orbit}
+        gravity={scene.gravity}
+      />
       <div className="story-page-bg" aria-hidden="true" />
       <ChapterRail active={active} />
 
       <section className="story-section hero" aria-labelledby="hero-title">
         <div className="page">
-          <p className="hero__preface">{t('hero.kicker')}</p>
+          <p className="hero__preface">{t("hero.kicker")}</p>
           <h1 id="hero-title" className="hero__title">
-            {t('hero.title')}
+            {t("hero.title")}
           </h1>
-          <p className="hero__lede">{t('hero.lede')}</p>
-          <button type="button" className="hero__cta" onClick={() => scrollToChapter(CHAPTERS[0])}>
-            {t('hero.cta')}
+          <p className="hero__lede">{t("hero.lede")}</p>
+          <button
+            type="button"
+            className="hero__cta"
+            onClick={() => scrollToChapter(CHAPTERS[0])}
+          >
+            {t("hero.cta")}
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path d="M12 5v14m0 0-6-6m6 6 6-6" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+              <path
+                d="M12 5v14m0 0-6-6m6 6 6-6"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                fill="none"
+                strokeLinecap="round"
+              />
             </svg>
           </button>
-          <p className="hero__caption">{t('scene.caption')}</p>
+          <p className="hero__caption">{t("scene.caption")}</p>
         </div>
       </section>
 
-      {CHAPTERS.map((id, i) => (
-        <section key={id} id={chapterDomId(id)} className="story-section chapter" aria-labelledby={`${id}-title`}>
-          <div className="page">
-            <p className="chapter__label tabular">{t('chapter.label', { n: i + 1 })}</p>
-            <h2 id={`${id}-title`} className="chapter__title">
-              {t(`chapters.${id}.title`)}
-            </h2>
-            <p className="chapter__teaser">{t(`chapters.${id}.teaser`)}</p>
-            <p className="chapter__soon">{t('chapter.comingSoon')}</p>
-          </div>
-        </section>
-      ))}
+      {CHAPTERS.map((id, i) => {
+        const Body = CHAPTER_BODIES[id];
+        return (
+          <section
+            key={id}
+            id={chapterDomId(id)}
+            className="story-section chapter"
+            aria-labelledby={`${id}-title`}
+          >
+            <div className="page">
+              <p className="chapter__label tabular">
+                {t("chapter.label", { n: i + 1 })}
+              </p>
+              <h2 id={`${id}-title`} className="chapter__title">
+                {t(`chapters.${id}.title`)}
+              </h2>
+              <p className="chapter__teaser">{t(`chapters.${id}.teaser`)}</p>
+              {Body ? (
+                <Body />
+              ) : (
+                <p className="chapter__soon">{t("chapter.comingSoon")}</p>
+              )}
+            </div>
+          </section>
+        );
+      })}
     </>
-  )
+  );
 }

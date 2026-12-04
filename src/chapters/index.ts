@@ -1,0 +1,10 @@
+/**
+ * The interactive body of each story chapter, keyed by chapter id.
+ * A chapter with no entry yet shows the "coming soon" line, so the site stays shippable while they are built.
+ * Each body renders the chapter's text and its widget; the title, label and teaser come from StoryPage.
+ */
+
+import type { ComponentType } from 'react'
+import type { ChapterId } from '../content/chapters'
+
+export const CHAPTER_BODIES: Partial<Record<ChapterId, ComponentType>> = {}
