@@ -1,20 +1,47 @@
-import { Trans, useTranslation } from 'react-i18next'
-import { LanguageToggle } from './components/LanguageToggle'
-import { ThemeToggle } from './components/ThemeToggle'
+import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { HashRouter, Route, Routes, useLocation } from 'react-router'
+import { TopBar } from './components/TopBar'
+import { useActiveChapter } from './hooks/useActiveChapter'
+import { SandboxPage } from './pages/SandboxPage'
+import { StoryPage } from './pages/StoryPage'
+import './styles/layout.css'
 
-// Temporary shell for tasks 6–7. Replaced by the real layout in task 8.
-export default function App() {
+function Shell() {
   const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const active = useActiveChapter(pathname)
+
+  useEffect(() => scrollTo(0, 0), [pathname])
+
   return (
-    <main style={{ padding: 'var(--space-6)', display: 'grid', gap: 'var(--space-5)', maxWidth: '48rem' }}>
-      <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-        <LanguageToggle />
-        <ThemeToggle labels={{ toDark: t('theme.toDark'), toLight: t('theme.toLight') }} />
-      </div>
-      <h1 style={{ fontSize: 'var(--step-5)' }}>
-        <Trans i18nKey="hero.title" components={{ accent: <span style={{ color: 'var(--accent)' }} /> }} />
-      </h1>
-      <p style={{ color: 'var(--muted)' }}>{t('hero.lede')}</p>
-    </main>
+    <>
+      <a className="skip-link" href="#main" onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}>
+        {t('nav.skipToContent')}
+      </a>
+      <TopBar active={active} />
+      <main id="main" tabIndex={-1} className={pathname === '/sandbox' ? 'main main--app' : 'main'}>
+        <Routes>
+          <Route path="/" element={<StoryPage active={active} />} />
+          <Route path="/sandbox" element={<SandboxPage />} />
+          <Route path="*" element={<StoryPage active={active} />} />
+        </Routes>
+      </main>
+      {pathname !== '/sandbox' && (
+        <footer className="footer">
+          <span>{t('footer.madeBy')}</span>
+          <a href="https://github.com/vipulkumar90/black-hole-explainer">{t('footer.source')} ↗</a>
+        </footer>
+      )}
+    </>
+  )
+}
+
+// HashRouter: GitHub Pages has no SPA fallback, so /#/sandbox survives a reload.
+export default function App() {
+  return (
+    <HashRouter>
+      <Shell />
+    </HashRouter>
   )
 }

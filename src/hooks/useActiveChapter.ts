@@ -1,0 +1,28 @@
+import { useEffect, useState } from 'react'
+import { CHAPTERS, chapterDomId, type ChapterId } from '../content/chapters'
+
+/** The chapter crossing the middle band of the viewport, or null (e.g. on the hero). */
+/** `routeKey` re-scans when the page changes (sections mount/unmount with the route). */
+export function useActiveChapter(routeKey: string): ChapterId | null {
+  const [active, setActive] = useState<ChapterId | null>(null)
+
+  useEffect(() => {
+    const els = CHAPTERS.map((id) => document.getElementById(chapterDomId(id))).filter(
+      (el): el is HTMLElement => el !== null,
+    )
+    if (!els.length) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) setActive(e.target.id.slice(3) as ChapterId)
+          else if (e.target === els[0] && e.boundingClientRect.top > 0) setActive(null)
+        }
+      },
+      { rootMargin: '-45% 0px -45% 0px' },
+    )
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [routeKey])
+
+  return active
+}

@@ -1,0 +1,154 @@
+/* Phone: cards slide up over the scene. Tablet: text column on the right. Desktop: same, wider margins + rail. */
+
+.hero,
+.chapter {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: flex;
+  padding: calc(var(--topbar-h) + var(--safe-top) + var(--space-6)) max(var(--space-4), var(--safe-right))
+    calc(var(--space-7) + var(--safe-bottom)) max(var(--space-4), var(--safe-left));
+}
+
+/* ---------- Hero: always set on the dark scene ---------- */
+.hero {
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  color: #e9e6df;
+}
+.hero__kicker {
+  font-size: var(--step--1);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8b8a93;
+}
+:lang(ja) .hero__kicker {
+  letter-spacing: 0.15em;
+}
+.hero__title {
+  font-size: var(--step-5);
+  max-width: 12ch;
+}
+:lang(ja) .hero__title {
+  max-width: 11em;
+}
+.hero__title em {
+  font-style: normal;
+  color: #ff7a2f;
+}
+.hero__lede {
+  max-width: 38ch;
+  color: #c9c5bc;
+}
+:lang(ja) .hero__lede {
+  max-width: 30em;
+}
+.hero__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  min-height: var(--tap);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: #ff7a2f;
+  color: #07080c;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--dur-ui) var(--ease-out);
+}
+.hero__cta:hover {
+  transform: translateY(2px);
+}
+
+/* ---------- Chapters ---------- */
+.chapter {
+  align-items: flex-end;
+}
+.chapter__card {
+  position: relative;
+  width: 100%;
+  padding: var(--space-6) var(--space-5) var(--space-5);
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ui);
+  overflow: hidden;
+}
+.chapter__num {
+  position: absolute;
+  top: -0.12em;
+  right: 0.05em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(5rem, 20vw, 9rem);
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--hairline);
+  pointer-events: none;
+}
+.chapter__label {
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.chapter__title {
+  margin-top: var(--space-2);
+  font-size: var(--step-3);
+}
+.chapter__teaser {
+  margin-top: var(--space-4);
+  max-width: 40ch;
+}
+:lang(ja) .chapter__teaser {
+  max-width: 28em;
+}
+.chapter__soon {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--hairline);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+@media (min-width: 640px) {
+  .hero {
+    justify-content: center;
+    padding-left: max(52%, var(--space-6));
+    padding-right: var(--space-6);
+  }
+  .chapter {
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline: var(--space-6);
+  }
+  .chapter__card {
+    width: min(48%, 34rem);
+    padding: var(--space-7) var(--space-6) var(--space-6);
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero {
+    padding-left: 56%;
+  }
+  .chapter {
+    padding-right: max(6vw, var(--space-7));
+  }
+  .chapter__card {
+    width: min(40%, 34rem);
+  }
+}
+
+/* Landscape phones: short viewport, put the card beside the hole rather than over it */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero,
+  .chapter {
+    min-height: auto;
+    padding-block: calc(var(--topbar-h) + var(--space-5)) var(--space-6);
+  }
+}
