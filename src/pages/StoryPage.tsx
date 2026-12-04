@@ -27,7 +27,11 @@ export function StoryPage({ active }: { active: ChapterId | null }) {
   // exist by the time this effect runs, so scroll straight to it.
   const target = (useLocation().state as { chapter?: ChapterId } | null)?.chapter
   useEffect(() => {
-    if (target) scrollToChapter(target)
+    if (!target) return
+    scrollToChapter(target)
+    // One-shot: clear it from the history entry, so a reload or Back doesn't jump here again. (Straight to
+    // history, not the router: a router update would re-run the scroll-to-top reset in App.)
+    history.replaceState({ ...history.state, usr: null }, '')
   }, [target])
 
   // The pinned black hole follows the chapter on screen. A chapter widget can override part of that

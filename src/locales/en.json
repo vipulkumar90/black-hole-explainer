@@ -10,7 +10,8 @@
     "skipToContent": "Skip to content",
     "language": "Language",
     "progress": "Reading progress",
-    "primary": "Main"
+    "primary": "Main",
+    "loading": "Loading…"
   },
   "theme": {
     "toDark": "Switch to dark mode",

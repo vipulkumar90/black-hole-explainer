@@ -42,7 +42,13 @@ function Shell() {
       </a>
       <TopBar active={active} />
       <main id="main" tabIndex={-1} className={pathname === '/sandbox' ? 'main main--app' : 'main'}>
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <p role="status" className="visually-hidden">
+              {t('nav.loading')}
+            </p>
+          }
+        >
           <Routes>
             <Route path="/" element={<StoryPage active={active} />} />
             <Route path="/sandbox" element={<SandboxPage />} />

@@ -121,6 +121,7 @@ export class BlackHoleRenderer {
     const parallel = gl.getExtension('KHR_parallel_shader_compile')
     const start = () => {
       this.ready = true
+      cancelAnimationFrame(this.raf) // play() may already have started a loop while the compile was running
       if (this.running && !this.lost) this.raf = requestAnimationFrame(this.tick)
       else this.requestDraw()
     }

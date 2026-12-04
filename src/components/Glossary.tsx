@@ -16,13 +16,19 @@ function Term({ id, children }: { id: string; children: string }) {
   const root = useRef<HTMLSpanElement>(null)
   const pop = useRef<HTMLSpanElement>(null)
   const popId = useId()
+  const hovering = useRef(false) // mouse is over the term
+  const pinned = useRef(false) // a click while hovering keeps the definition open after the mouse leaves
 
   useEffect(() => {
     if (!open) return
-    const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    const close = () => {
+      pinned.current = false
+      setOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) close()
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
@@ -46,15 +52,31 @@ function Term({ id, children }: { id: string; children: string }) {
     <span
       ref={root}
       className="term"
-      onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(true)}
-      onPointerLeave={(e) => e.pointerType === 'mouse' && setOpen(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'mouse') return
+        hovering.current = true
+        setOpen(true)
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'mouse') return
+        hovering.current = false
+        if (!pinned.current) setOpen(false)
+      }}
     >
       <button
         type="button"
         className="term__btn"
         aria-expanded={open}
         aria-describedby={popId}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (hovering.current && !pinned.current) {
+            pinned.current = true // already open from the hover: a click pins it rather than closing it
+            setOpen(true)
+          } else {
+            pinned.current = false
+            setOpen(!open)
+          }
+        }}
       >
         {children}
       </button>

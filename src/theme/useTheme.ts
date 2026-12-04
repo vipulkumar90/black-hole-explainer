@@ -42,6 +42,12 @@ export function useTheme() {
     return () => mq.removeEventListener('change', onChange)
   }, [])
 
+  // Keep the phone's address-bar colour in step with the page (the theme can be changed after load).
+  useEffect(() => {
+    const bg = getComputedStyle(root()).getPropertyValue('--bg').trim()
+    if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
+  }, [theme])
+
   const toggle = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme])
 
   return { theme, setTheme, toggle }

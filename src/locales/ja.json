@@ -10,7 +10,8 @@
     "skipToContent": "本文へスキップ",
     "language": "言語",
     "progress": "読み進めた割合",
-    "primary": "メイン"
+    "primary": "メイン",
+    "loading": "読み込み中…"
   },
   "theme": {
     "toDark": "ダークモードに切り替え",

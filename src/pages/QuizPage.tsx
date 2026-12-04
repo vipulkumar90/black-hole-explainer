@@ -24,8 +24,11 @@ export function QuizPage() {
   useEffect(() => {
     if (pick !== null) next.current?.focus()
   }, [pick])
+  // Focus the heading when the question changes, the results appear, or the quiz restarts (the focused button is gone).
+  const wasDone = useRef(false)
   useEffect(() => {
-    if (state.done || state.index > 0) heading.current?.focus()
+    if (state.done || state.index > 0 || wasDone.current) heading.current?.focus()
+    wasDone.current = state.done
   }, [state.done, state.index])
 
   if (state.done) {

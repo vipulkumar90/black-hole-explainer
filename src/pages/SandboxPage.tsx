@@ -69,6 +69,7 @@ export function SandboxPage() {
     dragFrom.current = null
     if (Math.abs(dy) > SWIPE_PX) {
       swiped.current = true
+      setTimeout(() => (swiped.current = false), 80) // a swipe that never produces a click must not eat the next tap
       setOpen(dy < 0)
     }
   }
