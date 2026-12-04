@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { PhotoMode } from '../components/PhotoMode'
 import { SceneBackdrop, type SceneHandle } from '../components/SceneBackdrop'
+import { SoftSoundToggle } from '../components/SoftSoundToggle'
+import { readHum, useSoftSound } from '../hooks/useSoftSound'
 import { REAL_BLACK_HOLES } from '../content/facts'
 import { M_SUN } from '../physics/constants'
 import { tidalRadiusInHorizons } from '../physics/tidal'
@@ -70,6 +72,8 @@ export function SandboxPage() {
   })
 
   const { orbit, reset, interacted } = useOrbitControls(stage, initial)
+  const [hum, setHum] = useState(readHum)
+  useSoftSound(orbit, hum)
   const coarse = useMemo(() => matchMedia('(pointer: coarse)').matches, [])
   const pct = Math.round(gravity * 100)
   const deg = Math.round((orbit.el * 180) / Math.PI)
@@ -201,6 +205,7 @@ export function SandboxPage() {
             {t('sandbox.reset')}
           </button>
           {hasGl && <PhotoMode scene={scene} />}
+          <SoftSoundToggle on={hum} onChange={setHum} />
           {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}
         </div>
       </aside>

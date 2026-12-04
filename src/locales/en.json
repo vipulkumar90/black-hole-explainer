@@ -311,6 +311,10 @@
         "wide": "Wide ({{w}} × {{h}})",
         "square": "Square ({{w}} × {{h}})"
       }
+    },
+    "hum": {
+      "label": "Soft hum",
+      "note": "Space is silent: this hum is made up. It gets higher and louder as you move the camera, and starts at your first touch."
     }
   },
   "footer": {

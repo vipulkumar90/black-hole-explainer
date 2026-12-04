@@ -265,3 +265,27 @@
   font-size: var(--step--1);
   min-height: 1.5em;
 }
+
+/* Soft hum switch */
+.hum {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+}
+.hum__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+.hum__row input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+}
+.hum__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+  max-width: 34ch;
+}
