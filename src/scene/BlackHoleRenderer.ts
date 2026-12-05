@@ -17,6 +17,8 @@ import fragSrc from './blackhole.frag.glsl?raw'
 import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
 import { showHud } from './hud'
 import { PostFX } from './postfx'
+import { StarLayer } from './StarLayer'
+import { holeMask, overlapsMask, projectStar, STAR_POS, STAR_RADIUS } from './starPlacement'
 import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
 import { MAX_BLOBS, STAR_FEED_POSES, starFeedFrame, type StarFeedFrame, type StarPhase } from './starFeed'
 import { computeView, type View } from './view'
@@ -72,6 +74,24 @@ type Options = {
 /** 'auto' adapts to the device; 'high' renders native resolution and supersamples edges while the camera rests. */
 export type Quality = 'auto' | 'high'
 
+/** Brightness of the star layer (1 = the look StarLayer was tuned for). */
+const STAR_INTENSITY = 1
+
+/** Fills an ellipse into the stencil buffer only (no colour): the area where the hole and disk hide a star behind them. */
+const MASK_VERT = `#version 300 es
+layout(location = 0) in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`
+const MASK_FRAG = `#version 300 es
+precision highp float;
+uniform vec2 uC;  // ellipse centre, framebuffer px (origin bottom-left)
+uniform vec2 uA;  // half axes, px
+out vec4 o;
+void main() {
+  vec2 d = (gl_FragCoord.xy - uC) / uA;
+  if (dot(d, d) > 1.0) discard;
+  o = vec4(0.0);
+}`
+
 /** Contrast-adaptive sharpen amount used when the picture is upscaled to the screen (0..1). */
 const SHARPEN = 0.6
 
@@ -86,6 +106,22 @@ export class BlackHoleRenderer {
   private initRaf = 0
   private post: PostFX | null = null // off-screen passes (bloom, sharpen, supersampling); null until built or if unavailable
   private u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {}
+
+  // the scale-model star (see setStar): a flat layer drawn after the scene and before the post-processing
+  private starOn = false
+  private starLayer: StarLayer | null = null // null until built, or if its shader failed
+  private mask: {
+    prog: WebGLProgram
+    vao: WebGLVertexArrayObject
+    buf: WebGLBuffer
+    c: WebGLUniformLocation | null
+    a: WebGLUniformLocation | null
+  } | null = null // tiny stencil-writing program, built the first time a star needs hiding
+  private maskFailed = false
+  private stencilRb: WebGLRenderbuffer | null = null // stencil buffer we attach to the scene texture's framebuffer
+  private stencilFbo: WebGLFramebuffer | null = null // the framebuffer it is attached to now
+  private stencilW = 0
+  private stencilH = 0
 
   // loop state
   private raf = 0
@@ -142,7 +178,12 @@ export class BlackHoleRenderer {
 
   /** Returns null when WebGL2 is unavailable or the shader fails, so the caller can show the static fallback. */
   static create(canvas: HTMLCanvasElement, opts: Options): BlackHoleRenderer | null {
-    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' })
+    const gl = canvas.getContext('webgl2', {
+      antialias: false,
+      alpha: false,
+      stencil: true,
+      powerPreference: 'high-performance',
+    })
     if (!gl) return null
     try {
       return new BlackHoleRenderer(canvas, gl, opts)
@@ -175,6 +216,10 @@ export class BlackHoleRenderer {
     const gl = this.gl
     this.ready = false
     this.post = null // after a lost context its GL objects are dead: just drop them
+    this.starLayer = null
+    this.mask = null
+    this.stencilRb = null
+    this.stencilFbo = null
     cancelAnimationFrame(this.initRaf)
 
     const prog = this.link(VERT, fragSrc)
@@ -246,6 +291,13 @@ export class BlackHoleRenderer {
       console.warn('[black hole] post-processing unavailable', e)
       this.post = null
     }
+    try {
+      const layer = new StarLayer(this.gl)
+      this.starLayer = layer.ok ? layer : null // a failed star shader just means no star
+    } catch (e) {
+      console.warn('[black hole] star layer unavailable', e)
+      this.starLayer = null
+    }
     if (this.view) this.resize() // the canvas size depends on whether post-processing is on
   }
 
@@ -315,6 +367,17 @@ export class BlackHoleRenderer {
     this.cinema = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
     this.touch()
     if (this.view) this.resize()
+    this.requestDraw()
+  }
+
+  /**
+   * Shows or hides the world-fixed scale-model star (off by default). It animates, so while it is on the picture counts
+   * as moving and high quality does not refine (a refined average would smear it).
+   */
+  setStar(on: boolean) {
+    if (on === this.starOn) return
+    this.starOn = on
+    this.touch()
     this.requestDraw()
   }
 
@@ -480,6 +543,7 @@ export class BlackHoleRenderer {
     try {
       r.setQuality(this.quality) // a saved picture takes the high-quality path (supersampled) when that mode is on
       r.setCinema(this.cinema)
+      r.setStar(this.starOn)
       r.setOrbit(this.target, true)
       r.setGravity(this.gravityTarget, true)
       r.setDoppler(this.dopplerTarget, true)
@@ -506,6 +570,9 @@ export class BlackHoleRenderer {
     this.pause()
     this.post?.dispose()
     this.post = null
+    this.starLayer?.dispose()
+    this.starLayer = null
+    this.freeMask()
     cancelAnimationFrame(this.pendingDraw)
     cancelAnimationFrame(this.initRaf)
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
@@ -586,6 +653,7 @@ export class BlackHoleRenderer {
       }
       gl.useProgram(this.prog)
       this.drawScene(t, w, h, jx, jy)
+      if (this.starOn && i === passes - 1) this.drawStar(t, w, h, jx, jy) // once per picture, over the finished scene
       if (passes > 1) gl.finish() // keep each heavy pass a separate GPU job
     }
     if (post) {
@@ -632,6 +700,168 @@ export class BlackHoleRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
+  /**
+   * Draws the star over the scene already in the bound framebuffer (size w x h, hole centre shifted by jx, jy like the
+   * scene). Seen from the camera it is a flat disc at the projected place (see starPlacement.ts). If it is farther away
+   * than the hole and overlaps the hole's area, that area is masked out with the stencil buffer so the hole and disk
+   * stay in front. Simplification: the star's light is not bent by the hole (it is a scale model, not a lensed star).
+   */
+  private drawStar(t: number, w: number, h: number, jx: number, jy: number) {
+    const layer = this.starLayer
+    const v = this.view
+    if (!layer || !v) return
+    const gl = this.gl
+    const d = projectStar(this.orbit, v, STAR_POS, STAR_RADIUS, this.cssH)
+    if (!d) return // behind the camera
+    const k = w / this.cssW // render px per CSS px
+    const cx = d.cx * k + jx
+    const cy = d.cy * k + jy
+    const radiusPx = d.radiusPx * k
+    if (cx < -3 * radiusPx || cx > w + 3 * radiusPx || cy < -3 * radiusPx || cy > h + 3 * radiusPx) return // fully off screen (the glow reaches ~3 radii)
+    let masked = false
+    if (d.depth > this.orbit.dist) {
+      // Behind the hole: hide what the hole and disk cover. Glow reaches ~3 radii, so test with that.
+      const m = holeMask(this.orbit, v, this.cssH, this.gravity)
+      const hx = v.cx * k + jx
+      const hy = (this.cssH - v.cy) * k + jy
+      const px = { halo: m.halo * k, ax: m.ax * k, ay: m.ay * k } // the mask in render px
+      if (overlapsMask(cx - hx, cy - hy, 3 * radiusPx, px)) masked = this.writeMask(hx, hy, px, w, h)
+    }
+    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: STAR_INTENSITY })
+    if (masked) gl.disable(gl.STENCIL_TEST)
+  }
+
+  /**
+   * Marks the hole mask (a circle of radius `halo` plus the disk ellipse, both centred on hx, hy, in px) in the stencil
+   * buffer of the bound framebuffer and turns the stencil test on so later draws skip it. The edge is hard (stencil has
+   * no partial coverage); it only shows when the star passes behind the hole. Returns false (and changes nothing) if a stencil buffer is unavailable;
+   * the star is then drawn unmasked.
+   */
+  private writeMask(
+    hx: number,
+    hy: number,
+    m: { halo: number; ax: number; ay: number },
+    w: number,
+    h: number,
+  ): boolean {
+    const ax = Math.max(m.ax, m.halo) // bounding box of the union
+    const ay = Math.max(m.ay, m.halo)
+    const gl = this.gl
+    if (this.maskFailed || !this.ensureStencil()) return false
+    const mk = this.mask ?? this.buildMask()
+    if (!mk) return false
+    const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null
+    const prevProg = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null
+    gl.disable(gl.SCISSOR_TEST)
+    gl.clearStencil(0)
+    gl.stencilMask(0xff)
+    gl.clear(gl.STENCIL_BUFFER_BIT)
+    // Only the ellipse's bounding box needs fragments.
+    gl.enable(gl.SCISSOR_TEST)
+    const x0 = Math.max(0, Math.floor(hx - ax - 1))
+    const y0 = Math.max(0, Math.floor(hy - ay - 1))
+    gl.scissor(
+      x0,
+      y0,
+      Math.max(1, Math.min(w, Math.ceil(hx + ax + 1)) - x0),
+      Math.max(1, Math.min(h, Math.ceil(hy + ay + 1)) - y0),
+    )
+    gl.enable(gl.STENCIL_TEST)
+    gl.stencilFunc(gl.ALWAYS, 1, 0xff)
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
+    gl.colorMask(false, false, false, false)
+    gl.useProgram(mk.prog)
+    gl.bindVertexArray(mk.vao)
+    for (const [ex, ey] of [
+      [m.halo, m.halo],
+      [m.ax, m.ay],
+    ]) {
+      gl.uniform2f(mk.c, hx, hy)
+      gl.uniform2f(mk.a, Math.max(ex, 1e-3), Math.max(ey, 1e-3))
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    gl.colorMask(true, true, true, true)
+    gl.disable(gl.SCISSOR_TEST)
+    gl.bindVertexArray(prevVao)
+    gl.useProgram(prevProg)
+    gl.stencilFunc(gl.NOTEQUAL, 1, 0xff) // the star only lands outside the mask
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+    return true
+  }
+
+  /** Makes sure the bound framebuffer has a stencil buffer (the canvas has one by context option; the scene texture gets ours). */
+  private ensureStencil(): boolean {
+    const gl = this.gl
+    const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null
+    if (!fb) return !!gl.getContextAttributes()?.stencil
+    const tw = this.canvas.width // the scene texture is allocated at the canvas size (PostFX.resize)
+    const th = this.canvas.height
+    if (this.stencilFbo === fb && this.stencilW === tw && this.stencilH === th) return true
+    if (!this.stencilRb) this.stencilRb = gl.createRenderbuffer()
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.stencilRb)
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.STENCIL_INDEX8, tw, th)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.stencilRb)
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null)
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, null)
+      this.maskFailed = true // this device cannot do it: draw the star unmasked from now on
+      return false
+    }
+    this.stencilFbo = fb
+    this.stencilW = tw
+    this.stencilH = th
+    return true
+  }
+
+  private buildMask() {
+    const gl = this.gl
+    const prog = gl.createProgram()!
+    let ok = true
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, MASK_VERT],
+      [gl.FRAGMENT_SHADER, MASK_FRAG],
+    ] as const) {
+      const s = gl.createShader(type)!
+      gl.shaderSource(s, src)
+      gl.compileShader(s)
+      ok = ok && !!gl.getShaderParameter(s, gl.COMPILE_STATUS)
+      gl.attachShader(prog, s)
+      gl.deleteShader(s) // the program keeps it
+    }
+    gl.linkProgram(prog)
+    if (!ok || !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog)
+      this.maskFailed = true
+      return null
+    }
+    // Own vertex array, so the scene program's attribute setup on the default one is untouched.
+    const vao = gl.createVertexArray()!
+    const buf = gl.createBuffer()!
+    const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null
+    gl.bindVertexArray(vao)
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+    gl.bindVertexArray(prevVao)
+    this.mask = { prog, vao, buf, c: gl.getUniformLocation(prog, 'uC'), a: gl.getUniformLocation(prog, 'uA') }
+    return this.mask
+  }
+
+  /** Frees the mask program and the stencil buffer. */
+  private freeMask() {
+    const gl = this.gl
+    if (this.mask) {
+      gl.deleteProgram(this.mask.prog)
+      gl.deleteVertexArray(this.mask.vao)
+      gl.deleteBuffer(this.mask.buf)
+      this.mask = null
+    }
+    if (this.stencilRb) gl.deleteRenderbuffer(this.stencilRb)
+    this.stencilRb = null
+    this.stencilFbo = null
+  }
+
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick)
     // 30 fps cap on touch devices: skip frames that arrive too early (small slack for timer jitter).
@@ -644,7 +874,8 @@ export class BlackHoleRenderer {
       this.gravity !== this.gravityTarget ||
       this.doppler !== this.dopplerTarget ||
       this.starStart !== -1 ||
-      this.blobN > 0
+      this.blobN > 0 ||
+      this.starOn // the star layer animates: never average frames
     if (moving) this.touch()
     const wasAccum = this.accumOn
     // A native-resolution frame on a weak GPU can take seconds and freeze the whole page. If two refinement frames in a

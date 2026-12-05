@@ -30,7 +30,12 @@ export type SceneHandle = {
 }
 
 /** Renderer methods added by the picture-quality work; optional so an older renderer still runs. */
-type QualityApi = { setQuality?: (q: 'auto' | 'high') => void; setCinema?: (v: number) => void }
+type QualityApi = {
+  setQuality?: (q: 'auto' | 'high') => void
+  setCinema?: (v: number) => void
+  /** Sandbox illustrative star on/off (added by the star-layer work). */
+  setStar?: (on: boolean) => void
+}
 import './SceneBackdrop.css'
 
 /** Below this the labels would collide with the screen edge; the caption carries the explanation instead. */
@@ -70,6 +75,8 @@ type Props = {
   /** Sandbox: picture quality and look (story keeps the defaults). */
   quality?: 'auto' | 'high'
   cinema?: number
+  /** Sandbox: show the illustrative scale-model star (story never sets it, so it stays off there). */
+  star?: boolean
 }
 
 export function SceneBackdrop({
@@ -85,6 +92,7 @@ export function SceneBackdrop({
   onWebgl,
   quality = 'auto',
   cinema = 0,
+  star = false,
 }: Props) {
   const { t } = useTranslation()
   const wrap = useRef<HTMLDivElement>(null)
@@ -132,6 +140,11 @@ export function SceneBackdrop({
     cinemaRef.current = cinema
     ;(rendererRef.current as QualityApi | null)?.setCinema?.(cinema)
   }, [cinema])
+  const starRef = useRef(star)
+  useEffect(() => {
+    starRef.current = star
+    ;(rendererRef.current as QualityApi | null)?.setStar?.(star)
+  }, [star])
   useEffect(() => {
     dopplerRef.current = doppler
     rendererRef.current?.setDoppler(doppler)
@@ -169,6 +182,7 @@ export function SceneBackdrop({
     rendererRef.current = renderer
     ;(renderer as QualityApi).setQuality?.(qualityRef.current)
     ;(renderer as QualityApi).setCinema?.(cinemaRef.current)
+    ;(renderer as QualityApi).setStar?.(starRef.current)
     renderer.setStarListener((p, finished) => starPhaseRef.current?.(p, finished))
     if (handleRef)
       handleRef.current = {

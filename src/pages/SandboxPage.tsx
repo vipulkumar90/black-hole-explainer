@@ -73,7 +73,7 @@ export function SandboxPage() {
     return Math.min(1, Math.max(0, g))
   })
 
-  const { quality, look, setQuality, setLook } = useRenderPrefs()
+  const { quality, look, star, setQuality, setLook, setStar } = useRenderPrefs()
   const { orbit, reset, interacted } = useOrbitControls(stage, initial)
   const [hum, setHum] = useState(readHum)
   useSoftSound(orbit, hum)
@@ -121,6 +121,7 @@ export function SandboxPage() {
             orbit={orbit}
             gravity={gravity}
             quality={quality}
+            star={star}
             cinema={look === 'cinematic' ? 1 : 0}
             handleRef={scene}
             onStarPhase={onStarPhase}
@@ -209,7 +210,16 @@ export function SandboxPage() {
           <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
             {t('sandbox.reset')}
           </button>
-          {hasGl && <RenderPrefs quality={quality} look={look} onQuality={setQuality} onLook={setLook} />}
+          {hasGl && (
+            <RenderPrefs
+              quality={quality}
+              look={look}
+              star={star}
+              onQuality={setQuality}
+              onLook={setLook}
+              onStar={setStar}
+            />
+          )}
           {hasGl && <PhotoMode scene={scene} />}
           <SoftSoundToggle on={hum} onChange={setHum} />
           {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}

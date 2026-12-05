@@ -39,6 +39,7 @@ Open **Sandbox** in the top bar to get the black hole to yourself:
 - **Feed it a star** shows a Sun-like star stretched and torn apart by tides, with the disk flaring afterwards.
 - **Save a picture** downloads a PNG at phone-wallpaper, wide or square size, made on demand at full quality.
 - **Picture quality** (Auto / High) and **Look** (Real / Cinematic), both remembered. High is sharper and redraws detail when the view is still, at the cost of battery. Cinematic is the film-style even glow, not the real Doppler brightness asymmetry.
+- **Show a star** (on by default, remembered) adds a scale-model companion star about 1.5 times the size of the black hole's shadow. It is drawn for illustration, not to scale and not bent by gravity; the light bending around the black hole is the real physics. Sandbox only.
 - An optional **soft hum** (off by default, remembered; space itself is silent, so it is made up) rises as you move the camera.
 
 Available in **English and 日本語**, in **light and dark** mode, and built for **phone, tablet and

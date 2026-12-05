@@ -333,6 +333,10 @@
         "real": "Real shows the physics: the side of the disk turning toward you is brighter (Doppler beaming).",
         "cinematic": "Cinematic is the film-style even glow. It is not what a real black hole would look like: the Doppler brightness difference is toned down."
       }
+    },
+    "showStar": {
+      "label": "Show a star",
+      "note": "A scale-model star, about 1.5 times the size of the black hole's shadow, drawn for illustration (not to scale, not bent by gravity); the black hole's light bending is the real physics."
     }
   },
   "footer": {
