@@ -293,11 +293,13 @@
       "stop": "Stop",
       "next": "Next step",
       "phase": {
-        "0": "A Sun-like star drifts in.",
-        "1": "Tides stretch it, pulling harder on the near side.",
-        "2": "The star is torn apart and its gas streams around the hole.",
-        "3": "The gas joins the disk, which flares up."
+        "approach": "A star falls toward the black hole.",
+        "stretch": "Tides stretch it: the side nearer the hole is pulled harder than the far side.",
+        "torn": "The star is torn apart; about half the gas is flung away, half falls back.",
+        "stream": "The returning stream wraps around the hole and collides with itself.",
+        "disk": "The gas heats up, spreads into a glowing disk and feeds the hole."
       },
+      "honest": "Exact: the hole's gravity (Paczynski-Wiita), the star's own gravity, the tides that tear it. Modelled: gas collisions and heating (made-up rate). This star is a scale model, about 1.5 times the shadow's size, not to scale.",
       "result": "Around a hole like Sgr A* (4.3 million Suns), a Sun-like star is torn apart about {{n}} horizon radii out. Time is sped up: the real event takes months."
     },
     "photo": {
@@ -333,10 +335,6 @@
         "real": "Real shows the physics: the side of the disk turning toward you is brighter (Doppler beaming).",
         "cinematic": "Cinematic is the film-style even glow. It is not what a real black hole would look like: the Doppler brightness difference is toned down."
       }
-    },
-    "showStar": {
-      "label": "Show a star",
-      "note": "A scale-model star, about 1.5 times the size of the black hole's shadow, drawn for illustration (not to scale, not bent by gravity); the black hole's light bending is the real physics."
     }
   },
   "footer": {
@@ -499,6 +497,14 @@
       "iau": {
         "title": "IAU 2015 Resolution B3: nominal solar and planetary values",
         "note": "The Sun's and Earth's mass parameters and the Sun's radius."
+      },
+      "tdeSim": {
+        "title": "NASA Goddard Scientific Visualization Studio: tidal disruption event simulation (after Ryu et al. 2021)",
+        "note": "A simulation of a star torn apart by a black hole, the reference for the \"Feed it a star\" picture."
+      },
+      "tdeNasa": {
+        "title": "NASA Science: tidal disruption event",
+        "note": "What astronomers see when a black hole tears a star apart."
       }
     },
     "approxTitle": "What this page simplifies",
@@ -507,6 +513,7 @@
       "picture": "The picture is a non-rotating (Schwarzschild) black hole drawn live. Light bending follows the real equations, but the disk's brightness and colours are an artistic model, not a simulation of real gas. Real black holes usually spin.",
       "remnants": "The star-mass cut-offs for white dwarfs, neutron stars and black holes are rough. The real values shift with a star's composition, rotation and companions.",
       "tidal": "The stretching in “Falling in” uses the Newtonian estimate 2GML/r³. Close to a horizon the exact relativistic value differs by a modest factor, not by orders of magnitude.",
+      "tde": "\"Feed it a star\" is a scale model, not a measurement. The black hole's gravity (Paczynski-Wiita), the star's own gravity and the tides are computed; gas collisions and heating use a made-up rate. The spread of energy in the debris and the t^(-5/3) fall-back rate follow Rees (1988) and Stone et al.; the star is drawn about 1.5 times the shadow's size, not to scale.",
       "hawking": "Evaporation times count only photon emission and ignore other particles. Evaporation also assumes the black hole is alone in space.",
       "gps": "The 38 microseconds a day for GPS satellites is the net of two effects: about 45 µs faster from weaker gravity, and about 7 µs slower from orbital speed."
     },

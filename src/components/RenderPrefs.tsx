@@ -10,10 +10,8 @@ import type { Look, Quality } from '../hooks/useRenderPrefs'
 type Props = {
   quality: Quality
   look: Look
-  star: boolean
   onQuality: (q: Quality) => void
   onLook: (l: Look) => void
-  onStar: (on: boolean) => void
 }
 
 function Segmented<T extends string>({
@@ -50,9 +48,8 @@ function Segmented<T extends string>({
   )
 }
 
-export function RenderPrefs({ quality, look, star, onQuality, onLook, onStar }: Props) {
+export function RenderPrefs({ quality, look, onQuality, onLook }: Props) {
   const { t } = useTranslation()
-  const starNote = useId()
   return (
     <div className="prefs">
       <Segmented
@@ -77,23 +74,6 @@ export function RenderPrefs({ quality, look, star, onQuality, onLook, onStar }: 
           { id: 'cinematic', label: t('sandbox.look.cinematic') },
         ]}
       />
-      {/* A switch: a native checkbox with role=switch, so Space toggles it and screen readers say on/off */}
-      <div className="switch">
-        <label className="switch__row">
-          <input
-            type="checkbox"
-            role="switch"
-            name="bhx-star"
-            checked={star}
-            aria-describedby={starNote}
-            onChange={(e) => onStar(e.target.checked)}
-          />
-          <span className="switch__label">{t('sandbox.showStar.label')}</span>
-        </label>
-        <p id={starNote} className="seg__note">
-          {t('sandbox.showStar.note')}
-        </p>
-      </div>
     </div>
   )
 }

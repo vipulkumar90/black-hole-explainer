@@ -1,0 +1,248 @@
+/**
+ * The producer of the tidal-disruption show: a seeded TdeSim run on the show schedule, sampled into key frames in scene
+ * coordinates. It has no DOM, no Worker and no clock of its own, so the very same code runs in the Web Worker
+ * (tdeWorker.ts), in the main-thread fallback and in the synchronous stills of TdeController, and the tests cover all three.
+ *
+ * Scale model (the numbers are in r_s, the hole's Schwarzschild radius; c = 1, GM = 1/2):
+ *  - Star radius R = 3.9 = 1.5 x the shadow radius 2.598 (the Phase 10 StarLayer disc).
+ *  - massRatio m/M = 1/27 makes the tidal radius r_t = R (M/m)^(1/3) = 3 R = 11.7 r_s (a real Sun-like star would be a
+ *    tiny speck, so this is deliberately a scale model; the page says so).
+ *  - beta = 1.8: periapsis r_p = r_t / beta = 6.5 r_s, outside the innermost stable orbit (3) and the photon sphere (1.5).
+ *    The star's inner edge reaches r_p - R = 2.6, so part of it is swallowed (about 5% of the particles).
+ *  - It starts 26 r_s out (on a parabolic orbit), which is where the default camera (distance 26) sees it upper left.
+ *  - Shock stand-in: damping 0.05 per r_s/c inside 3 periapsis distances, on bound debris only (the unbound half flies off).
+ *    Debris circularises into a ring at 5 to 17 r_s within a few hundred r_s/c of periapsis.
+ *  - Particles that come inside r = 2 are captured (the Paczynski-Wiita marginally bound radius, see tdeSim.ts).
+ */
+
+import { GM, tidalRadius, TdeSim, type StarParams } from '../../physics/tdeSim'
+import type { TdePhase } from './phase'
+import { mapPositions, simToScene, TILT, yawForStart, type Mapping } from './mapping'
+import { SHOW_DURATION, simRateAt, simTimeAt } from './schedule'
+
+export type { TdePhase } from './phase'
+
+/** One ready-to-render frame (see TdeController for the meaning of each field). */
+export type TdeFrame = {
+  n: number
+  /** 3n scene coordinates in r_s. */
+  pos: Float32Array
+  /** n values, 0 to about 1.6: colour/brightness (about 0.2 is the star's surface orange, above 1 is white-hot). */
+  heat: Float32Array
+  /** The star's centre of mass in scene coordinates. */
+  centre: [number, number, number]
+  /** Share of the particles still within 3 R of the centre, 0..1 (never increases). */
+  bound: number
+  /** Share swallowed by the hole, 0..1 (never decreases). */
+  consumed: number
+  phase: TdePhase
+  /** Show time [s] of this frame. */
+  t: number
+}
+
+/** Returned by tryNext when the deadline passed before the next key frame was reached. */
+export const PENDING = Symbol('pending')
+
+export const STAR_R = 3.9
+export const MASS_RATIO = 1 / 27
+export const BETA = 1.8
+export const START_DISTANCE = 26
+export const STAR_PARAMS: StarParams = {
+  massRatio: MASS_RATIO,
+  radius: STAR_R,
+  beta: BETA,
+  startFactor: START_DISTANCE / tidalRadius({ massRatio: MASS_RATIO, radius: STAR_R }),
+  damping: 0.05,
+  dampingReach: 3,
+  captureRadius: 2,
+  ghostCentre: true,
+  dampBoundOnly: true,
+  shellShare: 0.35, // outer-layer over-sampling for the visual (see tdeSim StarParams.shellShare)
+}
+
+/** Key frames are at most this far apart in sim time (keeps linear interpolation of an orbit at r = 5 within ~0.05 r_s). */
+const MAX_GAP = 4
+/** ... and normally this many per show second. */
+const KEY_RATE = 30
+/** Heat of a particle that is still part of the star (surface orange), and the dim glow debris cools down to. */
+const STAR_HEAT = 0.22
+const DEBRIS_HEAT = 0.14
+/** Debris glow settles to DEBRIS_HEAT with this time constant [r_s/c] once it leaves the star. */
+const BASE_COOLING = 60
+/** Sim heat scale: heat 0.012 gives 63% of the 1.4 range. */
+const HEAT_SCALE = 0.012
+const HEAT_RANGE = 1.4
+/** A particle is "hot" above this sim heat (for the stream -> disk test). */
+const HOT = 0.005
+/** Stream -> disk: consumed and hot share must change less than this over STABLE_WINDOW sim time. */
+const STABLE_WINDOW = 50
+const STABLE_CONSUMED = 0.003
+const STABLE_HOT = 0.03
+/** Stream -> disk also needs the bound debris circularised: this share of it with |v_r| / v_t below CIRCULAR. */
+const CIRCULAR = 0.1
+const CIRCULAR_SHARE = 0.88
+
+export class TdeShow {
+  readonly n: number
+  readonly sim: TdeSim
+  readonly mapping: Mapping
+  /** Show time of the next key frame, and whether the final one was already produced. */
+  private tau = 0
+  private finished = false
+  private readonly dt: number
+  private readonly base: Float32Array // per-particle base heat (star orange fading to debris glow)
+  private lastSim = 0
+  private phase: TdePhase = 'approach'
+  private bound = 1
+  private periSim = -1
+  private minR = Infinity
+  private readonly history: Array<{ s: number; c: number; h: number }> = []
+  private readonly tmp = new Float64Array(3)
+  private readonly rt: number
+
+  constructor(n: number, seed = 1) {
+    this.n = n
+    this.sim = new TdeSim(n, STAR_PARAMS, seed)
+    this.dt = this.sim.timeStep()
+    this.rt = tidalRadius(STAR_PARAMS)
+    this.mapping = { yaw: yawForStart(this.sim.centre), tilt: TILT }
+    this.base = new Float32Array(n).fill(STAR_HEAT)
+  }
+
+  /** Total number of show seconds. */
+  get duration(): number {
+    return SHOW_DURATION
+  }
+
+  /** The next key frame (and the show time it is at), or null after the final 'done' frame. Deterministic. */
+  next(): TdeFrame | null {
+    return this.tryNext(Infinity) as TdeFrame | null
+  }
+
+  /**
+   * Like next(), but gives up stepping when performance.now() passes `deadline` (returns PENDING; call again to carry on),
+   * so the main-thread fallback can keep each slice under a few ms. The sim state is only advanced, never repeated.
+   */
+  tryNext(deadline: number): TdeFrame | null | typeof PENDING {
+    if (this.finished) return null
+    const t = this.tau
+    // step the sim to the schedule's sim time for this show time (the last sub-step is shortened to land exactly on it)
+    const target = simTimeAt(t)
+    const { sim, dt } = this
+    while (target - sim.time > 1e-6) {
+      if (performance.now() > deadline) return PENDING
+      sim.step(Math.min(dt, target - sim.time))
+    }
+    const frame = this.snapshot(t)
+    if (t >= SHOW_DURATION) {
+      this.finished = true
+    } else {
+      // next key frame: 1/KEY_RATE later, or sooner so the sim time between key frames stays <= MAX_GAP
+      let d = 1 / KEY_RATE
+      if (simTimeAt(t + d) - simTimeAt(t) > MAX_GAP) {
+        d = MAX_GAP / simRateAt(t + 0.5 * d)
+        d = MAX_GAP / simRateAt(t + 0.5 * d)
+      }
+      this.tau = Math.min(SHOW_DURATION, t + d)
+    }
+    return frame
+  }
+
+  /** Reads the sim into a frame and updates the phase machine (one phase step at most per frame, so none is skipped). */
+  private snapshot(t: number): TdeFrame {
+    const { sim, n } = this
+    const pos = new Float32Array(3 * n)
+    mapPositions(sim.pos, n, this.mapping, pos)
+    const centre: [number, number, number] = [0, 0, 0]
+    simToScene(sim.centre[0], sim.centre[1], sim.centre[2], this.mapping, this.tmp)
+    centre[0] = this.tmp[0]
+    centre[1] = this.tmp[1]
+    centre[2] = this.tmp[2]
+
+    // per-particle heat: dissipated heat (saturating) + base glow (star orange while near the star, debris glow after)
+    const heat = new Float32Array(n)
+    const R3 = 3 * STAR_R
+    const gx = sim.centre[0]
+    const gy = sim.centre[1]
+    const gz = sim.centre[2]
+    const relax = 1 - Math.exp(-Math.max(sim.time - this.lastSim, 0) / BASE_COOLING)
+    let hot = 0
+    let nb = 0 // bound debris (not captured)
+    let nc = 0 // ... of which nearly circular
+    for (let i = 0; i < n; i++) {
+      const dx = sim.pos[3 * i] - gx
+      const dy = sim.pos[3 * i + 1] - gy
+      const dz = sim.pos[3 * i + 2] - gz
+      if (dx * dx + dy * dy + dz * dz >= R3 * R3) this.base[i] += (DEBRIS_HEAT - this.base[i]) * relax
+      const h = sim.heat[i]
+      if (h > HOT) hot++
+      // circularisation: radial speed against sideways speed of the bound debris
+      const x = sim.pos[3 * i]
+      const y = sim.pos[3 * i + 1]
+      const z = sim.pos[3 * i + 2]
+      const r2 = x * x + y * y + z * z
+      if (r2 > 4) {
+        const vx = sim.vel[3 * i]
+        const vy = sim.vel[3 * i + 1]
+        const vz = sim.vel[3 * i + 2]
+        const v2 = vx * vx + vy * vy + vz * vz
+        const r = Math.sqrt(r2)
+        if (0.5 * v2 - GM / (r - 1) < 0) {
+          const vr = (x * vx + y * vy + z * vz) / r
+          nb++
+          if (Math.abs(vr) < CIRCULAR * Math.sqrt(Math.max(v2 - vr * vr, 1e-12))) nc++
+        }
+      }
+      heat[i] = this.base[i] + HEAT_RANGE * (1 - Math.exp(-h / HEAT_SCALE))
+    }
+    this.lastSim = sim.time
+
+    this.bound = Math.min(this.bound, sim.boundFraction) // the share near the star never grows back
+    const consumed = sim.swallowed() / n
+    this.advancePhase(t, sim.time, consumed, hot / n, nb > 0 ? nc / nb : 0)
+    return { n, pos, heat, centre, bound: this.bound, consumed, phase: this.phase, t }
+  }
+
+  private advancePhase(t: number, s: number, consumed: number, hot: number, circular: number) {
+    const { sim } = this
+    const r = Math.hypot(sim.centre[0], sim.centre[1], sim.centre[2])
+    if (r < this.minR) {
+      this.minR = r
+      this.periSim = s
+    }
+    this.history.push({ s, c: consumed, h: hot })
+    let next: TdePhase = this.phase
+    switch (this.phase) {
+      case 'approach':
+        if (r < 1.2 * this.rt) next = 'stretch'
+        break
+      case 'stretch':
+        if (this.bound < 0.9) next = 'torn' // the first visible tear
+        break
+      case 'torn':
+        // the star is torn once only a minority is left near its orbit; the sim-time cap is a safety valve
+        if (this.bound < 0.3 || s - this.periSim > 400) next = 'stream'
+        break
+      case 'stream': {
+        // "stable": consumed mass and hot share barely changed over the last STABLE_WINDOW of sim time, and the debris
+        // has settled into a ring (nearly circular orbits)
+        const old = this.history.find((e) => e.s >= s - STABLE_WINDOW)
+        if (
+          old &&
+          old.s <= s - 0.9 * STABLE_WINDOW &&
+          Math.abs(consumed - old.c) < STABLE_CONSUMED &&
+          Math.abs(hot - old.h) < STABLE_HOT &&
+          circular > CIRCULAR_SHARE
+        )
+          next = 'disk'
+        break
+      }
+      default:
+        break
+    }
+    if (t >= SHOW_DURATION) next = 'done'
+    this.phase = next
+    // keep the history short
+    while (this.history.length > 2 && this.history[1].s < s - 2 * STABLE_WINDOW) this.history.shift()
+  }
+}

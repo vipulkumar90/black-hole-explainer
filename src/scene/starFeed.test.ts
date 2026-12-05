@@ -1,78 +1,54 @@
-/**
- * Tests for the "Feed it a star" choreography: the orbit (periapsis, start distance, energy), the stretch, the blob
- * budget the shader allows, the flare window and the end of the animation.
- */
+/** Tests for the "Feed it a star" helpers: the still show times, the star's cross-fade and the disk flare. */
 
 import { describe, expect, it } from 'vitest'
-import { MAX_BLOBS, STAR_FEED_DURATION, STAR_FEED_POSES, starFeedFrame, starPath, stretchAt } from './starFeed'
+import { STAR_STILLS, diskGainFromFlare, starBodyOpacity, stepFlare, stillDiskGain } from './starFeed'
 
-describe('starPath', () => {
-  it('is at periapsis (6 r_s) at t = 6 s', () => expect(starPath(6).r).toBeCloseTo(6, 6))
-  it('starts about 24 r_s out at t = 0 and is never closer than periapsis', () => {
-    expect(starPath(0).r).toBeGreaterThan(22)
-    expect(starPath(0).r).toBeLessThan(26)
-    for (let t = 0; t <= STAR_FEED_DURATION; t += 0.25) expect(starPath(t).r).toBeGreaterThanOrEqual(6 - 1e-9)
-  })
-  it('moves inward before periapsis and outward after', () => {
-    expect(starPath(4).r).toBeLessThan(starPath(2).r)
-    expect(starPath(9).r).toBeGreaterThan(starPath(7).r)
-  })
-  it('has a unit direction vector and a finite position at every moment', () => {
-    for (let t = 0; t <= STAR_FEED_DURATION; t += 0.5) {
-      const p = starPath(t)
-      expect(Math.hypot(...p.dir)).toBeCloseTo(1, 9)
-      expect(p.pos.every(Number.isFinite)).toBe(true)
-    }
-  })
-  it('satisfies Barker: radius = periapsis (1 + tan²(θ/2)) is the parabola r = 2·periapsis / (1 + cos θ)', () => {
-    const p = starPath(3)
-    // angle from periapsis direction (+x): cosθ = x / r
-    const cosT = p.pos[0] / p.r
-    expect(p.r).toBeCloseTo((2 * 6) / (1 + cosT), 6)
+describe('stills', () => {
+  it('are four increasing show times', () => {
+    expect(STAR_STILLS).toHaveLength(4)
+    for (let i = 1; i < STAR_STILLS.length; i++) expect(STAR_STILLS[i]).toBeGreaterThan(STAR_STILLS[i - 1])
   })
 })
 
-describe('stretchAt', () => {
-  it('is 1 (round) far away and at its maximum once past periapsis', () => {
-    expect(stretchAt(0)).toBe(1)
-    expect(stretchAt(6)).toBeCloseTo(7, 6)
-    expect(stretchAt(12)).toBeCloseTo(7, 6) // kept after periapsis
+describe('starBodyOpacity', () => {
+  it('is the full star above 0.9 and gone by 0.3', () => {
+    expect(starBodyOpacity(1)).toBe(1)
+    expect(starBodyOpacity(0.9)).toBe(1)
+    expect(starBodyOpacity(0.3)).toBe(0)
+    expect(starBodyOpacity(0)).toBe(0)
   })
-  it('grows monotonically on the way in', () => {
-    let last = 1
-    for (let t = 0; t <= 6; t += 0.25) {
-      const s = stretchAt(t)
-      expect(s).toBeGreaterThanOrEqual(last - 1e-12)
-      last = s
+  it('rises monotonically in between', () => {
+    let last = 0
+    for (let b = 0.3; b <= 0.9; b += 0.05) {
+      expect(starBodyOpacity(b)).toBeGreaterThanOrEqual(last)
+      last = starBodyOpacity(b)
     }
   })
 })
 
-describe('starFeedFrame', () => {
-  it('never exceeds the shader blob budget and has no NaNs', () => {
-    for (let t = 0; t < STAR_FEED_DURATION; t += 0.2) {
-      const f = starFeedFrame(t)
-      expect(f.blobs.length).toBeLessThanOrEqual(MAX_BLOBS)
-      for (const b of f.blobs) expect([b.x, b.y, b.z, b.radius, ...b.color].every(Number.isFinite)).toBe(true)
+describe('disk flare', () => {
+  it('is 1 with nothing eaten and never above 2.5', () => {
+    expect(diskGainFromFlare(0)).toBe(1)
+    expect(diskGainFromFlare(1e6)).toBeLessThanOrEqual(2.5)
+    expect(diskGainFromFlare(1e6)).toBeGreaterThan(2.49)
+  })
+  it('rises as mass falls in, then decays once it stops', () => {
+    let e = 0
+    let peak = 0
+    for (let i = 0; i < 100; i++) {
+      e = stepFlare(e, 0.004, 0.05) // 0.4% of the star per tick, 5 s of infall
+      peak = Math.max(peak, diskGainFromFlare(e))
     }
+    expect(peak).toBeGreaterThan(1.5)
+    for (let i = 0; i < 400; i++) e = stepFlare(e, 0, 0.05) // nothing more falls in: 20 s
+    expect(diskGainFromFlare(e)).toBeLessThan(1.05)
   })
-  it('has a trail only after the star starts to be stretched', () => {
-    expect(starFeedFrame(0).blobs.length).toBe(3) // just the body
-    expect(starFeedFrame(9).blobs.length).toBeGreaterThan(5)
+  it('ignores negative inputs', () => {
+    expect(stepFlare(1, -5, -1)).toBeCloseTo(1, 6)
   })
-  it('the disk is untouched (gain exactly 1) outside the flare window, and brighter inside it', () => {
-    expect(starFeedFrame(3).diskGain).toBe(1)
-    expect(starFeedFrame(8).diskGain).toBe(1)
-    expect(starFeedFrame(12.5).diskGain).toBeGreaterThan(1.5)
-    expect(starFeedFrame(16.9).diskGain).toBe(1)
-  })
-  it('is empty and done after the duration', () => {
-    const f = starFeedFrame(STAR_FEED_DURATION)
-    expect(f.done).toBe(true)
-    expect(f.blobs).toEqual([])
-    expect(f.diskGain).toBe(1)
-  })
-  it('the four still poses show the four phases, one each and in order', () => {
-    expect(STAR_FEED_POSES.map((t) => starFeedFrame(t).phase)).toEqual([0, 1, 2, 3])
+  it('stills show the flare, less once the disk has formed', () => {
+    expect(stillDiskGain(0.3, 'torn')).toBeGreaterThan(stillDiskGain(0.3, 'disk'))
+    expect(stillDiskGain(0.3, 'disk')).toBeGreaterThan(1)
+    expect(stillDiskGain(0, 'torn')).toBe(1)
   })
 })

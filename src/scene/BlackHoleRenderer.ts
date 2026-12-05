@@ -8,7 +8,8 @@
  *  - the animation loop, with a 30 fps cap on touch devices to save battery
  *  - the camera: callers set a *target* orbit; each frame eases toward it (see camera.ts)
  *  - the "quality governor", which lowers render resolution when frames are slow and raises it back
- *  - the optional "Feed it a star" effect (feedStar): runs the starFeed choreography and uploads its glowing blobs
+ *  - the optional "Feed it a star" effect (feedStar): runs a TdeController (the particle simulation) and draws its gas
+ *    as glow sprites (tde/ParticleLayer) plus the star's own disc (StarLayer) while the star is still whole
  *  - the picture-quality pipeline (see postfx.ts and quality.ts): render scale up to native, high-quality supersampling
  *    when the camera rests, a bloom glow driven by setCinema, and a contrast-adaptive sharpen at native resolution
  */
@@ -18,9 +19,12 @@ import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
 import { showHud } from './hud'
 import { PostFX } from './postfx'
 import { StarLayer } from './StarLayer'
-import { holeHalo, projectStar, STAR_POS, STAR_RADIUS } from './starPlacement'
+import { holeHalo, projectStar, STAR_RADIUS } from './starPlacement'
 import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
-import { MAX_BLOBS, STAR_FEED_POSES, starFeedFrame, type StarFeedFrame, type StarPhase } from './starFeed'
+import { STAR_STILLS, diskGainFromFlare, starBodyOpacity, stepFlare, stillDiskGain, type StarPhase } from './starFeed'
+import { bentProject } from './tde/bendTable'
+import { ParticleLayer, buildInstances, shadowRadiusPx, stretchOf, type BuildOptions } from './tde/ParticleLayer'
+import { TdeController, type TdeFrame } from './tde/tdeController'
 import { computeView, type View } from './view'
 
 /** localStorage key: how many pixels per frame this device kept up with last time (see adapt). */
@@ -54,10 +58,7 @@ const UNIFORMS = [
   'uSteps',
   'uGrain',
   'uPixelAngle',
-  'uBlobN',
-  'uBlobA',
-  'uBlobB',
-  'uBlobBound',
+  'uBlobN', // the shader's old blob star: always 0 now (the star is drawn as particles, see ParticleLayer)
   'uDiskGain',
   'uCinema', // film look 0..1; the shader may not have it (yet), so the location can be null
 ] as const
@@ -74,9 +75,6 @@ type Options = {
 /** 'auto' adapts to the device; 'high' renders native resolution and supersamples edges while the camera rests. */
 export type Quality = 'auto' | 'high'
 
-/** Brightness of the star layer (1 = the look StarLayer was tuned for). */
-const STAR_INTENSITY = 1
-
 /** Contrast-adaptive sharpen amount used when the picture is upscaled to the screen (0..1). */
 const SHARPEN = 0.6
 
@@ -92,14 +90,11 @@ export class BlackHoleRenderer {
   private post: PostFX | null = null // off-screen passes (bloom, sharpen, supersampling); null until built or if unavailable
   private u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {}
 
-  // the scale-model star (see setStar): a flat layer drawn after the scene and before the post-processing
-  private starOn = false
+  // "Feed it a star": the star's disc and the gas particles are flat layers drawn after the scene, before post-processing
   private starLayer: StarLayer | null = null // null until built, or if its shader failed
   private starTried = false // the star shader is compiled on the first star draw, never for pages that do not show one
-  // While High quality refines a resting picture, the star must not be averaged into it: the clean pixels under the star
-  // are saved here before it is drawn and put back after the frame is presented.
-  private keep: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null
-  private keepBox: { x: number; y: number; w: number; h: number; src: WebGLFramebuffer } | null = null
+  private particles: ParticleLayer | null = null // the same, for the gas sprites
+  private particlesTried = false
 
   // loop state
   private raf = 0
@@ -120,13 +115,15 @@ export class BlackHoleRenderer {
   private doppler = 1 // Doppler beaming strength, eased like gravity
   private dopplerTarget = 1
 
-  // "Feed it a star": the blobs the shader draws, and where we are in the choreography
-  private starStart = -1 // rAF time when the button was pressed; -1 = not running
-  private starPose = -1 // reduced motion: which still pose is showing; -1 = none
-  private blobN = 0
-  private blobA = new Float32Array(MAX_BLOBS * 4) // xyz position, radius
-  private blobB = new Float32Array(MAX_BLOBS * 3) // colour times brightness
-  private blobBound = new Float32Array(4) // centre and radius of a sphere around all blobs
+  // "Feed it a star": the simulation and the frame being shown
+  private tde: TdeController | null = null
+  private tdeLive = false // animated run: tick() advances the simulation (false for reduced-motion stills and paused scenes)
+  private tdeLast = 0 // rAF time of the previous advance (0 = none yet: the first frame starts the clock)
+  private frame: TdeFrame | null = null // what is drawn; null = no star
+  private stillIdx = -1 // reduced motion: which still is showing; -1 = none
+  private flare = 0 // the disk-flare "excess" (see starFeed.stepFlare)
+  private lastConsumed = 0
+  private lastT = 0
   private diskGain = 1
   private starPhase: StarPhase | null = null
   private starListener: ((phase: StarPhase | null, finished: boolean) => void) | null = null
@@ -194,8 +191,9 @@ export class BlackHoleRenderer {
     this.ready = false
     this.post = null // after a lost context its GL objects are dead: just drop them
     this.starLayer = null
-    this.starTried = false // build the star again (lazily) after a context restore
-    this.keep = null
+    this.starTried = false // build the star and the gas again (lazily) after a context restore
+    this.particles = null
+    this.particlesTried = false
     cancelAnimationFrame(this.initRaf)
 
     const prog = this.link(VERT, fragSrc)
@@ -339,17 +337,6 @@ export class BlackHoleRenderer {
     this.requestDraw()
   }
 
-  /**
-   * Shows or hides the world-fixed scale-model star (off by default). It animates, so while it is on the picture counts
-   * as moving and high quality does not refine (a refined average would smear it).
-   */
-  setStar(on: boolean) {
-    if (on === this.starOn) return
-    this.starOn = on
-    this.touch()
-    this.requestDraw()
-  }
-
   /** Something on screen changed: restart the resting timer and the supersampling. */
   private touch() {
     this.lastMoveAt = performance.now()
@@ -400,28 +387,41 @@ export class BlackHoleRenderer {
 
   /**
    * Start the "Feed it a star" effect (or, under reduced motion, step to the next still picture: the stills are
-   * STAR_FEED_POSES, and after the last one the effect clears). Starting again while it runs restarts it.
+   * STAR_STILLS, and after the last one the effect clears). Starting again while it runs restarts it.
    */
   feedStar() {
     if (this.opts.reducedMotion) {
-      this.starPose++
-      if (this.starPose >= STAR_FEED_POSES.length) return this.stopStar(true)
-      this.applyStar(starFeedFrame(STAR_FEED_POSES[this.starPose]))
+      this.stillIdx++
+      if (this.stillIdx >= STAR_STILLS.length) return this.stopStar(true)
+      this.tde ??= new TdeController()
+      this.showFrame(this.tde.stillAt(STAR_STILLS[this.stillIdx]), true)
       this.requestDraw()
       return
     }
-    this.starStart = 0 // the clock starts at the next drawn frame (see tick), so a paused scene does not lose time
-    this.applyStar(starFeedFrame(0))
-    if (this.running) return
-    this.requestDraw() // paused: at least show the first frame
+    this.tde?.dispose()
+    this.tde = new TdeController()
+    this.tde.start()
+    this.tdeLive = true
+    this.tdeLast = 0 // the clock starts at the next drawn frame (see tick), so a paused scene does not lose time
+    this.flare = 0
+    this.lastConsumed = 0
+    this.lastT = 0
+    this.diskGain = 1
+    this.touch()
+    if (!this.running) this.requestDraw() // paused: nothing advances, but show something
   }
 
-  /** Remove the star and its stream and put the disk back to normal brightness. `finished`: it ran to the end. */
+  /** Remove the star and its gas and put the disk back to normal brightness. `finished`: it ran to the end. */
   stopStar(finished = false) {
-    this.starStart = -1
-    this.starPose = -1
-    this.blobN = 0
+    this.tde?.stop()
+    this.tde?.dispose()
+    this.tde = null
+    this.tdeLive = false
+    this.frame = null
+    this.stillIdx = -1
     this.diskGain = 1
+    this.flare = 0
+    this.touch()
     this.setStarPhase(null, finished)
     this.requestDraw()
   }
@@ -432,43 +432,21 @@ export class BlackHoleRenderer {
     this.starListener?.(p, finished)
   }
 
-  /** Copy one choreography frame into the arrays that draw() uploads. */
-  private applyStar(f: StarFeedFrame) {
-    this.blobN = f.blobs.length
-    const n = f.blobs.length
-    let cx = 0
-    let cy = 0
-    let cz = 0
-    for (let i = 0; i < n; i++) {
-      const b = f.blobs[i]
-      this.blobA[i * 4] = b.x
-      this.blobA[i * 4 + 1] = b.y
-      this.blobA[i * 4 + 2] = b.z
-      this.blobA[i * 4 + 3] = b.radius
-      this.blobB[i * 3] = b.color[0]
-      this.blobB[i * 3 + 1] = b.color[1]
-      this.blobB[i * 3 + 2] = b.color[2]
-      cx += b.x
-      cy += b.y
-      cz += b.z
+  /**
+   * Take a new simulation frame to draw: update the disk flare from the mass consumed since the previous frame (a still
+   * has no history, so it uses stillDiskGain) and tell the listener when the phase changes. 'done' ends the effect.
+   */
+  private showFrame(f: TdeFrame, still = false) {
+    if (f.phase === 'done') return this.stopStar(true)
+    this.frame = f
+    if (still) this.diskGain = stillDiskGain(f.consumed, f.phase)
+    else {
+      this.flare = stepFlare(this.flare, f.consumed - this.lastConsumed, f.t - this.lastT)
+      this.diskGain = diskGainFromFlare(this.flare)
     }
-    // One sphere around everything, so rays that miss the effect skip the per-blob tests (see the shader).
-    if (n) {
-      cx /= n
-      cy /= n
-      cz /= n
-      let reach = 0
-      for (let i = 0; i < n; i++) {
-        const b = f.blobs[i]
-        reach = Math.max(reach, Math.hypot(b.x - cx, b.y - cy, b.z - cz) + 3 * b.radius)
-      }
-      this.blobBound[0] = cx
-      this.blobBound[1] = cy
-      this.blobBound[2] = cz
-      this.blobBound[3] = reach
-    }
-    this.diskGain = f.diskGain
-    this.setStarPhase(f.done ? null : f.phase)
+    this.lastConsumed = f.consumed
+    this.lastT = f.t
+    this.setStarPhase(f.phase as StarPhase) // 'done' returned above
   }
 
   play() {
@@ -479,7 +457,7 @@ export class BlackHoleRenderer {
   }
 
   pause() {
-    if (this.starStart >= 0) this.stopStar() // cut short: nothing is drawn while paused
+    if (this.tdeLive) this.stopStar() // cut short: nothing advances while paused
     this.running = false
     cancelAnimationFrame(this.raf)
     this.accumOn = false // single still frames from here on, until the loop runs again
@@ -512,7 +490,6 @@ export class BlackHoleRenderer {
     try {
       r.setQuality(this.quality) // a saved picture takes the high-quality path (supersampled) when that mode is on
       r.setCinema(this.cinema)
-      r.setStar(this.starOn)
       r.setOrbit(this.target, true)
       r.setGravity(this.gravityTarget, true)
       r.setDoppler(this.dopplerTarget, true)
@@ -525,6 +502,8 @@ export class BlackHoleRenderer {
       r.orbit = { ...r.target }
       r.gravity = r.gravityTarget
       r.doppler = r.dopplerTarget
+      r.frame = this.frame // the picture shows the star as it is on screen right now
+      r.diskGain = this.diskGain
       r.draw(14)
       if (r.gl.isContextLost() || r.lost) return null // the GPU gave up on the big frame: say so rather than save a blank picture
       // toBlob copies the canvas as it is at the moment of the call, so it must follow draw() in the same task.
@@ -541,8 +520,10 @@ export class BlackHoleRenderer {
     this.post = null
     this.starLayer?.dispose()
     this.starLayer = null
-    this.keepBox = null
-    this.freeKeep()
+    this.particles?.dispose()
+    this.particles = null
+    this.tde?.dispose()
+    this.tde = null
     cancelAnimationFrame(this.pendingDraw)
     cancelAnimationFrame(this.initRaf)
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
@@ -623,12 +604,9 @@ export class BlackHoleRenderer {
       }
       gl.useProgram(this.prog)
       this.drawScene(t, w, h, jx, jy)
-      if (this.starOn && i === passes - 1) {
-        // Once per picture, over the finished scene. A resting refined picture keeps the star out of its average
-        // (see `keep`) and draws it fresh each frame without the sub-pixel jitter, so it stays crisp.
-        const live = !!post && this.accumOn && !this.opts.exact
-        this.drawStar(t, w, h, live ? 0 : jx, live ? 0 : jy, live)
-      }
+      // Once per picture, over the finished scene and never averaged into it (a run counts as moving, so the High
+      // refinement is paused while it lasts, see tick).
+      if (this.frame && i === passes - 1) this.drawTde(t, w, h, jx, jy)
       if (passes > 1) gl.finish() // keep each heavy pass a separate GPU job
     }
     if (post) {
@@ -644,7 +622,6 @@ export class BlackHoleRenderer {
         sharpen: upscaled ? SHARPEN : 0, // already native (or supersampled): nothing to sharpen
       })
       if (this.accumOn) this.accumN++
-      this.restoreUnderStar()
     }
   }
 
@@ -663,27 +640,75 @@ export class BlackHoleRenderer {
     gl.uniform1f(this.u.uGravity!, this.gravity)
     gl.uniform1f(this.u.uDoppler!, this.doppler)
     gl.uniform1i(this.u.uSteps!, this.steps)
-    gl.uniform1i(this.u.uBlobN!, this.blobN)
+    gl.uniform1i(this.u.uBlobN!, 0)
     gl.uniform1f(this.u.uDiskGain!, this.diskGain)
     if (this.u.uCinema) gl.uniform1f(this.u.uCinema, this.cinema) // absent until the shader declares it
-    if (this.blobN > 0) {
-      gl.uniform4fv(this.u.uBlobA!, this.blobA)
-      gl.uniform3fv(this.u.uBlobB!, this.blobB)
-      gl.uniform4fv(this.u.uBlobBound!, this.blobBound)
-    }
     gl.uniform1f(this.u.uPixelAngle!, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
     gl.uniform1f(this.u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
   /**
-   * Draws the star over the scene already in the bound framebuffer (size w x h, hole centre shifted by jx, jy like the
-   * scene). Seen from the camera it is a flat disc at the projected place (see starPlacement.ts). If it is farther away
-   * than the hole, a soft circular mask (1.5x the shadow radius, so it also covers the lensed disk image) fades it out
-   * where the hole is, so the hole stays in front. Simplification: the star's light is not bent by the hole (it is a
-   * scale model, not a lensed star), and the thin disk does not hide it. `saveUnder`: see saveUnderStar.
+   * Draws the current simulation frame over the scene already in the bound framebuffer (size w x h, hole centre shifted
+   * by jx, jy like the scene): first the gas particles (additive glow sprites, light-bent, hidden by the shadow when
+   * behind the hole), then the star's own disc while it is still bound (cross-fading into the gas).
    */
-  private drawStar(t: number, w: number, h: number, jx: number, jy: number, saveUnder: boolean) {
+  private drawTde(t: number, w: number, h: number, jx: number, jy: number) {
+    const v = this.view
+    const f = this.frame
+    if (!v || !f) return
+    const gl = this.gl
+    const k = w / this.cssW // render px per CSS px
+    const o: BuildOptions = {
+      orbit: this.orbit,
+      view: v,
+      cssH: this.cssH,
+      k,
+      gravity: this.gravity,
+      jx,
+      jy,
+      width: w,
+      height: h,
+    }
+    const holeX = v.cx * k + jx
+    const holeY = (this.cssH - v.cy) * k + jy
+    if (!this.particles && !this.particlesTried) {
+      this.particlesTried = true // compile once, on first use (a failed shader just means no gas)
+      try {
+        const layer = new ParticleLayer(gl)
+        this.particles = layer.ok ? layer : null
+      } catch (e) {
+        console.warn('[black hole] particle layer unavailable', e)
+      }
+    }
+    if (this.particles) {
+      const count = buildInstances(f, o, this.particles.data)
+      const rad = shadowRadiusPx(o)
+      this.particles.draw(count, w, h, { cx: holeX, cy: holeY, r: rad, soft: Math.max(2, 0.35 * rad) }, 1, t)
+    }
+    // The disc is round, but the star is not once the tides have pulled it long: fade the disc out as the gas stretches
+    // (1.3x elongation starts it, 2x it is gone), so a stretched star reads as gas, not as a perfect sphere.
+    const stretch = stretchOf(f, f.centre, STAR_RADIUS)
+    const body = starBodyOpacity(f.bound) * (1 - smoothstep(STRETCH_FADE_FROM, STRETCH_FADE_TO, stretch))
+    if (body > 0.01) this.drawStarBody(t, w, h, jx, jy, f.centre, body)
+  }
+
+  /**
+   * The star's disc (the Phase 10 look, radius STAR_RADIUS) at `centre`, as seen through the light-bending table so it
+   * sits where its own gas does. `opacity` 0..1 is the cross-fade. If it is farther away than the hole, a soft circular
+   * mask (1.5x the shadow radius, so it also covers the lensed disk image) fades it out where the hole is. The disc stays
+   * circular (StarLayer has no squash): the stretching is carried by the gas. A fade is done through StarLayer's mask,
+   * because StarLayer itself only scales brightness (not coverage).
+   */
+  private drawStarBody(
+    t: number,
+    w: number,
+    h: number,
+    jx: number,
+    jy: number,
+    centre: readonly number[],
+    opacity: number,
+  ) {
     const v = this.view
     if (!v) return
     const gl = this.gl
@@ -698,75 +723,27 @@ export class BlackHoleRenderer {
     }
     const layer = this.starLayer
     if (!layer) return
-    const d = projectStar(this.orbit, v, STAR_POS, STAR_RADIUS, this.cssH)
+    const d = projectStar(this.orbit, v, centre as [number, number, number], STAR_RADIUS, this.cssH)
     if (!d) return // behind the camera
+    const bent = bentProject(this.orbit, v, this.cssH, centre, this.gravity)
     const k = w / this.cssW // render px per CSS px
-    const cx = d.cx * k + jx
-    const cy = d.cy * k + jy
+    const cx = (bent ? bent.x : d.cx) * k + jx
+    const cy = (bent ? bent.y : d.cy) * k + jy
     const radiusPx = d.radiusPx * k
     if (cx < -3 * radiusPx || cx > w + 3 * radiusPx || cy < -3 * radiusPx || cy > h + 3 * radiusPx) return // fully off screen (the glow reaches ~3 radii)
-    if (saveUnder) this.saveUnderStar(cx, cy, 3.3 * radiusPx, w, h)
-    // Behind the hole: fade the star out inside a soft circle around the hole (StarLayer's mask input, anti-aliased).
     let mask: { cx: number; cy: number; r: number; soft: number } | undefined
     if (d.depth > this.orbit.dist) {
+      // Behind the hole: the hole's mask (a partly faded star is simply drawn at full strength if it is over half there)
       const halo = holeHalo(this.orbit, v, this.cssH, this.gravity) * k
       mask = { cx: v.cx * k + jx, cy: (this.cssH - v.cy) * k + jy, r: halo, soft: Math.max(2, 0.5 * halo) }
+      if (opacity < 0.5) return
+    } else if (opacity < 0.999) {
+      // A uniform fade through the mask: m = (distance - r) / soft + 0.5 with a huge soft is about 0.5 - r / soft, so
+      // r = (0.5 - opacity) * soft gives m = opacity across the whole sprite (the distance term is under 0.1 % of soft).
+      const soft = 1e6
+      mask = { cx, cy, r: (0.5 - opacity) * soft, soft }
     }
-    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: STAR_INTENSITY, mask })
-  }
-
-  /** Copies the part of the bound scene texture the star will cover (centre cx, cy, reach r px) into `keep`. */
-  private saveUnderStar(cx: number, cy: number, r: number, w: number, h: number) {
-    const gl = this.gl
-    const src = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null
-    if (!src) return
-    const x0 = Math.max(0, Math.floor(cx - r))
-    const y0 = Math.max(0, Math.floor(cy - r))
-    const x1 = Math.min(w, Math.ceil(cx + r))
-    const y1 = Math.min(h, Math.ceil(cy + r))
-    if (x1 <= x0 || y1 <= y0) return
-    const cw = this.canvas.width // the scene texture is allocated at the canvas size
-    const ch = this.canvas.height
-    if (!this.keep || this.keep.w !== cw || this.keep.h !== ch) {
-      if (this.keep) {
-        gl.deleteTexture(this.keep.tex)
-        gl.deleteFramebuffer(this.keep.fbo)
-      }
-      const tex = gl.createTexture()!
-      gl.bindTexture(gl.TEXTURE_2D, tex)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cw, ch, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-      const fbo = gl.createFramebuffer()!
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
-      this.keep = { tex, fbo, w: cw, h: ch }
-    }
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src)
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.keep.fbo)
-    gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, src) // back to drawing into the scene
-    this.keepBox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, src }
-  }
-
-  /** After the frame is presented: put the clean pixels back under the star so the next refinement blends into them. */
-  private restoreUnderStar() {
-    const b = this.keepBox
-    this.keepBox = null
-    if (!b || !this.keep) return
-    const gl = this.gl
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.keep.fbo)
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.src)
-    gl.blitFramebuffer(b.x, b.y, b.x + b.w, b.y + b.h, b.x, b.y, b.x + b.w, b.y + b.h, gl.COLOR_BUFFER_BIT, gl.NEAREST)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  }
-
-  /** Frees the saved-under-star copy. */
-  private freeKeep() {
-    const gl = this.gl
-    if (this.keep) {
-      gl.deleteTexture(this.keep.tex)
-      gl.deleteFramebuffer(this.keep.fbo)
-      this.keep = null
-    }
+    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: 1, mask })
   }
 
   private tick = (now: number) => {
@@ -780,8 +757,7 @@ export class BlackHoleRenderer {
       !orbitsClose(this.orbit, this.target) ||
       this.gravity !== this.gravityTarget ||
       this.doppler !== this.dopplerTarget ||
-      this.starStart !== -1 ||
-      this.blobN > 0
+      this.frame !== null // a run changes every frame, and its gas must not be averaged into a refined picture
     if (moving) this.touch()
     const wasAccum = this.accumOn
     // A native-resolution frame on a weak GPU can take seconds and freeze the whole page. If two refinement frames in a
@@ -806,11 +782,12 @@ export class BlackHoleRenderer {
     const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
     this.gravity = easeScalar(this.gravity, this.gravityTarget, f)
     this.doppler = easeScalar(this.doppler, this.dopplerTarget, f)
-    if (this.starStart === 0) this.starStart = now // first frame since the button was pressed
-    if (this.starStart > 0) {
-      const f = starFeedFrame((now - this.starStart) / 1000)
-      if (f.done) this.stopStar(true)
-      else this.applyStar(f)
+    if (this.tdeLive && this.tde) {
+      // Real seconds since the previous frame (0 on the first, capped so a stalled tab does not jump the simulation).
+      const dt = this.tdeLast ? Math.min(0.1, (now - this.tdeLast) / 1000) : 0
+      this.tdeLast = now
+      const f = this.tde.advance(dt) // null: the simulation has nothing new yet, keep showing the last frame
+      if (f) this.showFrame(f)
     }
     this.draw((now - this.start) / 1000)
   }
@@ -846,6 +823,15 @@ export class BlackHoleRenderer {
         `${this.fps.toFixed(0)} fps (target ${(1000 / this.frameBudget).toFixed(0)})`,
     )
   }
+}
+
+/** The star disc starts fading at this elongation of its gas and is gone at the second one (tuned on the stills). */
+const STRETCH_FADE_FROM = 1.9
+const STRETCH_FADE_TO = 3.4
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
 }
 
 /** Move `cur` a fraction `f` of the way to `target`, landing exactly once it is close. */

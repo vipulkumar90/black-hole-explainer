@@ -50,6 +50,35 @@ export type StarParams = {
   damping?: number
   /** Damping acts inside this many periapsis distances (the dense, colliding region). Default 3. */
   dampingReach?: number
+  /**
+   * Capture radius [r_s]. The default (1.0001) only freezes particles at the horizon, as before. A value like 2 instead
+   * removes (parks at the origin, zero velocity and heat) every particle that comes inside it. Why that is physics and
+   * not a fudge: at r = 2 the Paczynski-Wiita effective potential -GM/(r-1) + L²/(2r²) of an L = 2 (marginally bound)
+   * orbit peaks, so a particle that is bound (E <= 0) and reaches r < 2 is certain to plunge. It also stops the big
+   * time step from flinging particles that skim the horizon out at faster than light.
+   */
+  captureRadius?: number
+  /**
+   * When true the star's "centre" is the unperturbed orbit of its initial centre of mass (the "ghost", integrated in the
+   * hole's gravity alone) instead of the mean of the nearby particles. The mean-based centre locks onto debris near the
+   * hole once the star is torn; the ghost keeps a clean reference for "how much is still near where the star would be".
+   * boundFraction is then the share of particles within 3R of the ghost.
+   */
+  ghostCentre?: boolean
+  /**
+   * When true the shock stand-in only acts on particles that are bound to the hole (orbital energy < 0). Debris that
+   * is already unbound is flung out and never collides with anything again, so it should not be slowed (damping it
+   * would wrongly pull the escaping half of the star back into the disk). Default false (the original behaviour).
+   */
+  dampBoundOnly?: boolean
+  /**
+   * Visual over-sampling of the star's outer layer. This share of the particles (default 0 = off, the original
+   * Plummer sampling) is placed uniformly in volume in the outer shell 0.6 R..R, in addition to what the Plummer law
+   * puts there, so clouds visibly peel from the limb (the shell the tide strips first). The particles are equal-weight
+   * tracers of the gas, so this only changes how well the outer layer is resolved, not the star's total mass (the
+   * mean-field pull uses the fixed star mass); the star is slightly less centrally concentrated than a Plummer sphere.
+   */
+  shellShare?: number
 }
 
 /** How fast heat radiates away [r_s/c]: a particle's glow fades over about this long. */
@@ -84,7 +113,10 @@ export class TdeSim {
   boundFraction = 1
   /** Heat per particle (specific energy dissipated and not yet radiated): drives colour and brightness. */
   readonly heat: Float64Array
+  /** The star's initial centre of mass followed on its own orbit in the hole's gravity alone: x, y, z, vx, vy, vz. */
+  readonly ghost = new Float64Array(6)
 
+  private readonly cap2: number // squared capture radius
   private readonly a = new Float64Array(3)
   private readonly plummer: number // Plummer scale length
   private readonly gm: number // G·m (the star's own)
@@ -92,7 +124,17 @@ export class TdeSim {
 
   constructor(n: number, params: StarParams, seed = 1) {
     this.n = n
-    this.params = { startFactor: 4, damping: 0, dampingReach: 3, ...params }
+    this.params = {
+      startFactor: 4,
+      damping: 0,
+      dampingReach: 3,
+      captureRadius: 1,
+      ghostCentre: false,
+      dampBoundOnly: false,
+      shellShare: 0,
+      ...params,
+    }
+    this.cap2 = Math.max(1.0001, this.params.captureRadius ** 2)
     this.rt = tidalRadius(params)
     this.gm = GM * params.massRatio
     this.plummer = 0.35 * params.radius
@@ -125,14 +167,20 @@ export class TdeSim {
     this.centre[0] = c.x
     this.centre[1] = c.y
     this.centre[2] = c.z
+    this.ghost.set([c.x, c.y, c.z, c.vx, c.vy, c.vz])
 
     // 2. The particles: a truncated Plummer sphere around that centre, in virial equilibrium, each with its own random stream.
     const R = params.radius
     for (let i = 0; i < n; i++) {
       const r = rng((seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0)
       let rad = 0
-      do rad = this.plummer / Math.sqrt(Math.pow(Math.max(r(), 1e-9), -2 / 3) - 1)
-      while (rad > R) // truncated at the star's radius
+      if (this.params.shellShare > 0 && r() < this.params.shellShare) {
+        // outer shell, uniform in volume between 0.6 R and R
+        rad = R * Math.cbrt(0.216 + 0.784 * r())
+      } else {
+        do rad = this.plummer / Math.sqrt(Math.pow(Math.max(r(), 1e-9), -2 / 3) - 1)
+        while (rad > R) // truncated at the star's radius
+      }
       const cosT = 2 * r() - 1
       const sinT = Math.sqrt(1 - cosT * cosT)
       const phi = 2 * Math.PI * r()
@@ -159,6 +207,19 @@ export class TdeSim {
   /** Mean position of the particles within 3R of the previous centre, and their fraction (the centre follows the bound part). */
   private updateCentre() {
     const R3 = 3 * this.params.radius
+    if (this.params.ghostCentre) {
+      // centre = the ghost; only count the particles near it
+      this.centre.set(this.ghost.subarray(0, 3))
+      let near = 0
+      for (let i = 0; i < this.n; i++) {
+        const dx = this.pos[3 * i] - this.centre[0]
+        const dy = this.pos[3 * i + 1] - this.centre[1]
+        const dz = this.pos[3 * i + 2] - this.centre[2]
+        if (dx * dx + dy * dy + dz * dz < R3 * R3) near++
+      }
+      this.boundFraction = near / this.n
+      return
+    }
     let sx = 0
     let sy = 0
     let sz = 0
@@ -203,7 +264,7 @@ export class TdeSim {
       const x = pos[3 * i]
       const y = pos[3 * i + 1]
       const z = pos[3 * i + 2]
-      if (x * x + y * y + z * z <= 1.0001) continue // swallowed
+      if (x * x + y * y + z * z <= this.cap2) continue // swallowed
       this.accel(i, x, y, z)
       vel[3 * i] += 0.5 * dt * this.a[0]
       vel[3 * i + 1] += 0.5 * dt * this.a[1]
@@ -211,26 +272,51 @@ export class TdeSim {
     }
     for (let i = 0; i < n; i++) {
       const r2 = pos[3 * i] ** 2 + pos[3 * i + 1] ** 2 + pos[3 * i + 2] ** 2
-      if (r2 <= 1.0001) continue
+      if (r2 <= this.cap2) continue
       pos[3 * i] += dt * vel[3 * i]
       pos[3 * i + 1] += dt * vel[3 * i + 1]
       pos[3 * i + 2] += dt * vel[3 * i + 2]
     }
+    this.ghostKick(0.5 * dt)
+    for (let k = 0; k < 3; k++) this.ghost[k] += dt * this.ghost[3 + k]
+    this.capture()
     this.updateCentre()
     for (let i = 0; i < n; i++) {
       const x = pos[3 * i]
       const y = pos[3 * i + 1]
       const z = pos[3 * i + 2]
-      if (x * x + y * y + z * z <= 1.0001) continue
+      if (x * x + y * y + z * z <= this.cap2) continue
       this.accel(i, x, y, z)
       vel[3 * i] += 0.5 * dt * this.a[0]
       vel[3 * i + 1] += 0.5 * dt * this.a[1]
       vel[3 * i + 2] += 0.5 * dt * this.a[2]
     }
+    this.ghostKick(0.5 * dt)
     this.time += dt
     if (this.params.damping > 0 && this.pastPeriapsis()) this.dissipate(dt)
     const cool = Math.exp(-dt / COOLING_TIME)
     for (let i = 0; i < n; i++) this.heat[i] *= cool
+  }
+
+  /** Half-kick of the ghost orbit (the same leapfrog as the particles, black-hole gravity only). */
+  private ghostKick(h: number) {
+    pwAcceleration(this.ghost[0], this.ghost[1], this.ghost[2], this.a)
+    for (let k = 0; k < 3; k++) this.ghost[3 + k] += h * this.a[k]
+  }
+
+  /** With captureRadius > 1: park every particle that came inside it at the origin (see StarParams.captureRadius). */
+  private capture() {
+    if (this.params.captureRadius <= 1) return
+    for (let i = 0; i < this.n; i++) {
+      const x = this.pos[3 * i]
+      const y = this.pos[3 * i + 1]
+      const z = this.pos[3 * i + 2]
+      const r2 = x * x + y * y + z * z
+      if (r2 > this.cap2 || r2 === 0) continue
+      this.pos.fill(0, 3 * i, 3 * i + 3)
+      this.vel.fill(0, 3 * i, 3 * i + 3)
+      this.heat[i] = 0
+    }
   }
 
   /** True once the star's centre has passed periapsis and is moving outward again. */
@@ -238,7 +324,9 @@ export class TdeSim {
   private pastPeriapsis(): boolean {
     if (!this.periapsisPassed) {
       const r = Math.hypot(this.centre[0], this.centre[1], this.centre[2])
-      const vr = this.centre[0] * this.vel[0] + this.centre[1] * this.vel[1] + this.centre[2] * this.vel[2]
+      // radial speed (times r) of the star: the ghost's in ghost mode, else particle 0's (the original behaviour)
+      const v = this.params.ghostCentre ? this.ghost.subarray(3, 6) : this.vel
+      const vr = this.centre[0] * v[0] + this.centre[1] * v[1] + this.centre[2] * v[2]
       if (r < (this.rt / this.params.beta) * 1.05 && vr > 0) this.periapsisPassed = true
     }
     return this.periapsisPassed
@@ -257,10 +345,11 @@ export class TdeSim {
       const y = this.pos[3 * i + 1]
       const z = this.pos[3 * i + 2]
       const r2 = x * x + y * y + z * z
-      if (r2 <= 1.0001 || r2 > reach * reach) continue
+      if (r2 <= this.cap2 || r2 > reach * reach) continue
       const vx = this.vel[3 * i]
       const vy = this.vel[3 * i + 1]
       const vz = this.vel[3 * i + 2]
+      if (this.params.dampBoundOnly && orbitalEnergy(Math.sqrt(r2), vx * vx + vy * vy + vz * vz) >= 0) continue
       const vr = (x * vx + y * vy + z * vz) / Math.sqrt(r2) // radial speed
       const dv = vr * (k - 1) // change in radial speed (negative when moving outward)
       const r = Math.sqrt(r2)
@@ -277,7 +366,9 @@ export class TdeSim {
     for (let i = 0; i < this.n; i++) {
       const r = Math.hypot(this.pos[3 * i], this.pos[3 * i + 1], this.pos[3 * i + 2])
       e[i] =
-        r <= 1.0001 ? NaN : orbitalEnergy(r, this.vel[3 * i] ** 2 + this.vel[3 * i + 1] ** 2 + this.vel[3 * i + 2] ** 2)
+        r * r <= this.cap2
+          ? NaN
+          : orbitalEnergy(r, this.vel[3 * i] ** 2 + this.vel[3 * i + 1] ** 2 + this.vel[3 * i + 2] ** 2)
     }
     return e
   }
@@ -286,7 +377,7 @@ export class TdeSim {
   swallowed(): number {
     let k = 0
     for (let i = 0; i < this.n; i++)
-      if (Math.hypot(this.pos[3 * i], this.pos[3 * i + 1], this.pos[3 * i + 2]) <= 1.0001) k++
+      if (this.pos[3 * i] ** 2 + this.pos[3 * i + 1] ** 2 + this.pos[3 * i + 2] ** 2 <= this.cap2) k++
     return k
   }
 }

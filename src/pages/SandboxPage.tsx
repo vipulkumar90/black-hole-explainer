@@ -18,7 +18,7 @@ import { readHum, useSoftSound } from '../hooks/useSoftSound'
 import { REAL_BLACK_HOLES } from '../content/facts'
 import { M_SUN } from '../physics/constants'
 import { tidalRadiusInHorizons } from '../physics/tidal'
-import type { StarPhase } from '../scene/starFeed'
+import type { TdePhase } from '../scene/tde/phase'
 import { useRenderPrefs } from '../hooks/useRenderPrefs'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
@@ -55,10 +55,10 @@ export function SandboxPage() {
   const sheetId = useId()
   const scene = useRef<SceneHandle>(null)
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const [starPhase, setStarPhase] = useState<StarPhase | null>(null)
+  const [starPhase, setStarPhase] = useState<TdePhase | null>(null)
   const [hasGl, setHasGl] = useState(true) // false: only the static fallback drawing is shown, so there is nothing to feed
   const [starDone, setStarDone] = useState(false) // a run has finished: show what the example means
-  const onStarPhase = (p: StarPhase | null, finished: boolean) => {
+  const onStarPhase = (p: TdePhase | null, finished: boolean) => {
     setStarPhase(p)
     if (finished) setStarDone(true) // only a run that went to the end explains itself (not Stop or scrolling away)
   }
@@ -73,7 +73,7 @@ export function SandboxPage() {
     return Math.min(1, Math.max(0, g))
   })
 
-  const { quality, look, star, setQuality, setLook, setStar } = useRenderPrefs()
+  const { quality, look, setQuality, setLook } = useRenderPrefs()
   const { orbit, reset, interacted } = useOrbitControls(stage, initial)
   const [hum, setHum] = useState(readHum)
   useSoftSound(orbit, hum)
@@ -121,7 +121,6 @@ export function SandboxPage() {
             orbit={orbit}
             gravity={gravity}
             quality={quality}
-            star={star}
             cinema={look === 'cinematic' ? 1 : 0}
             handleRef={scene}
             onStarPhase={onStarPhase}
@@ -142,12 +141,14 @@ export function SandboxPage() {
             {t(starPhase === null ? 'sandbox.star.start' : reduced ? 'sandbox.star.next' : 'sandbox.star.stop')}
           </button>
           <p className="sandbox__star-note" aria-live="polite">
-            {starPhase !== null
-              ? t(`sandbox.star.phase.${starPhase}`)
-              : starDone
-                ? t('sandbox.star.result', { n: Math.round(TEAR_RADIUS) })
+            {starPhase === 'done' || (starPhase === null && starDone)
+              ? t('sandbox.star.result', { n: Math.round(TEAR_RADIUS) })
+              : starPhase !== null
+                ? t(`sandbox.star.phase.${starPhase}`)
                 : ''}
           </p>
+          {/* What is exact and what is modelled; shown while it runs and after, so the picture is never oversold */}
+          {(starPhase !== null || starDone) && <p className="sandbox__star-honest">{t('sandbox.star.honest')}</p>}
         </div>
       </div>
 
@@ -210,16 +211,7 @@ export function SandboxPage() {
           <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
             {t('sandbox.reset')}
           </button>
-          {hasGl && (
-            <RenderPrefs
-              quality={quality}
-              look={look}
-              star={star}
-              onQuality={setQuality}
-              onLook={setLook}
-              onStar={setStar}
-            />
-          )}
+          {hasGl && <RenderPrefs quality={quality} look={look} onQuality={setQuality} onLook={setLook} />}
           {hasGl && <PhotoMode scene={scene} />}
           <SoftSoundToggle on={hum} onChange={setHum} />
           {!coarse && <p className="sandbox__keys">{t('sandbox.keys')}</p>}

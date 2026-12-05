@@ -233,6 +233,16 @@
   text-wrap: balance;
 }
 /* Empty: no box, but the element stays in the accessibility tree so its first message is announced (display:none would remove the live region) */
+.sandbox__star-honest {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-ui);
+  background: rgb(0 0 0 / 0.55);
+  color: #c9c6bf;
+  font-size: var(--step--2, 0.75rem);
+  line-height: 1.4;
+  text-align: right;
+}
 .sandbox__star-note:empty {
   padding: 0;
   background: none;

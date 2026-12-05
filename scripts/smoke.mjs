@@ -277,19 +277,10 @@ for (const lang of ['en', 'ja']) {
   check(`prefs ${lang}: remembered after reload`, (await q.isChecked()) && (await l.isChecked()))
   await p.locator('input[name="bhx-quality"][value="auto"]').check({ force: true })
   await p.locator('input[name="bhx-look"][value="real"]').check({ force: true })
-  // star switch: visible label, default on, persists under bhx-star
-  const sw = p.getByRole('switch', { name: lang === 'en' ? 'Show a star' : '星を表示' })
-  check(`star ${lang}: switch present and on by default`, (await sw.count()) === 1 && (await sw.isChecked()))
-  await sw.uncheck({ force: true })
-  await p.waitForTimeout(500)
-  check(`star ${lang}: saved as bhx-star=0`, (await p.evaluate(() => localStorage.getItem('bhx-star'))) === '0')
-  await p.reload({ waitUntil: 'networkidle' })
-  check(`star ${lang}: off is remembered after reload`, !(await sw.isChecked()))
-  await sw.check({ force: true })
-  await p.waitForTimeout(500)
+  // the old 'Show a star' switch is gone: the star exists only while Feed it a star runs
   check(
-    `star ${lang}: on again, saved as bhx-star=1`,
-    (await p.evaluate(() => localStorage.getItem('bhx-star'))) === '1',
+    `prefs ${lang}: no always-on star switch`,
+    (await p.getByRole('switch', { name: /Show a star|星を表示/ }).count()) === 0,
   )
   await p.waitForTimeout(500)
   check(`prefs ${lang}: toggling raised no errors`, errors.length === before, errors.slice(before).join(' ; '))

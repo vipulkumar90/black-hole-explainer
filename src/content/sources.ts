@@ -10,7 +10,9 @@ export const SOURCES = [
   { id: 'hawking', url: 'https://doi.org/10.1038/248030a0' },
   { id: 'codata', url: 'https://physics.nist.gov/cuu/Constants/' },
   { id: 'iau', url: 'https://arxiv.org/abs/1510.07674' },
+  { id: 'tdeSim', url: 'https://svs.gsfc.nasa.gov/14000' },
+  { id: 'tdeNasa', url: 'https://science.nasa.gov/resource/tidal-disruption-event' },
 ] as const
 
 /** The simplifications worth knowing about, in the order they appear on the page. */
-export const APPROXIMATIONS = ['picture', 'remnants', 'tidal', 'hawking', 'gps'] as const
+export const APPROXIMATIONS = ['picture', 'remnants', 'tidal', 'tde', 'hawking', 'gps'] as const

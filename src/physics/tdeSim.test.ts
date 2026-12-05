@@ -206,3 +206,96 @@ describe('shock stand-in (radial damping that conserves angular momentum)', () =
     expect(Math.abs((rMax + rMin) / 2 - lo) / lo).toBeLessThan(0.03) // at the radius L allows
   })
 })
+
+describe('options used by the scale-model show (all opt-in)', () => {
+  const star = { massRatio: 1 / 27, radius: 3.9, beta: 1.8, startFactor: 26 / 11.7 }
+
+  it('captureRadius parks every particle that comes inside it at the origin, with no velocity and no heat', () => {
+    const sim = new TdeSim(4, { ...star, captureRadius: 2 })
+    sim.pos.set([1.5, 0, 0, 0, 1.9, 0, 0, 0, 2.5, 30, 0, 0])
+    sim.vel.set([0, 0.4, 0, 0.3, 0, 0, 0.3, 0, 0, 0, 0.1, 0])
+    sim.heat[0] = 1
+    sim.step(0.1)
+    for (const i of [0, 1]) {
+      expect(Array.from(sim.pos.slice(3 * i, 3 * i + 3))).toEqual([0, 0, 0])
+      expect(Array.from(sim.vel.slice(3 * i, 3 * i + 3))).toEqual([0, 0, 0])
+    }
+    expect(sim.heat[0]).toBe(0)
+    expect(Math.hypot(sim.pos[6], sim.pos[7], sim.pos[8])).toBeGreaterThan(2) // outside: untouched
+    expect(sim.swallowed()).toBe(2)
+  })
+
+  it('with the capture radius and the ghost centre, every particle stays finite and bounded through a plunge', () => {
+    const sim = new TdeSim(
+      600,
+      { ...star, damping: 0.05, dampingReach: 3, captureRadius: 2, ghostCentre: true, dampBoundOnly: true },
+      4,
+    )
+    const dt = sim.timeStep()
+    while (sim.time < 1000) sim.step(dt)
+    for (let i = 0; i < sim.pos.length; i++) {
+      expect(Number.isFinite(sim.pos[i])).toBe(true)
+      expect(Math.abs(sim.pos[i])).toBeLessThan(2000) // nothing is flung out faster than light
+      expect(Number.isFinite(sim.vel[i])).toBe(true)
+    }
+    for (let i = 0; i < sim.n; i++)
+      expect(Math.hypot(sim.vel[3 * i], sim.vel[3 * i + 1], sim.vel[3 * i + 2])).toBeLessThan(1)
+  })
+
+  it('the ghost follows the star on its parabolic orbit; bound is the share near the ghost and falls after the tear', () => {
+    const sim = new TdeSim(500, { ...star, ghostCentre: true, captureRadius: 2 }, 2)
+    const dt = sim.timeStep()
+    expect(Math.hypot(sim.ghost[0], sim.ghost[1], sim.ghost[2])).toBeCloseTo(26, 0)
+    expect(sim.boundFraction).toBeGreaterThan(0.99)
+    const e0 =
+      0.5 * (sim.ghost[3] ** 2 + sim.ghost[4] ** 2 + sim.ghost[5] ** 2) -
+      GM / (Math.hypot(sim.ghost[0], sim.ghost[1], sim.ghost[2]) - 1)
+    expect(Math.abs(e0)).toBeLessThan(1e-3) // parabolic
+    let rmin = Infinity
+    while (sim.time < 300) {
+      sim.step(dt)
+      rmin = Math.min(rmin, Math.hypot(sim.ghost[0], sim.ghost[1], sim.ghost[2]))
+    }
+    expect(rmin).toBeCloseTo(11.7 / 1.8, 0) // periapsis r_t / beta
+    expect(sim.boundFraction).toBeLessThan(0.3)
+  })
+
+  it('dampBoundOnly slows a bound particle but leaves an unbound one alone', () => {
+    const sim = new TdeSim(2, { ...star, damping: 0.1, dampingReach: 10, dampBoundOnly: true })
+    sim.pos.set([10, 0, 0, 10, 0, 0])
+    sim.vel.set([0.1, 0.1, 0, 0.5, 0.1, 0]) // second one: v² / 2 = 0.13 > GM / 9 = 0.056: unbound
+    sim.dissipate(1)
+    expect(sim.vel[0]).toBeLessThan(0.1)
+    expect(sim.vel[3]).toBe(0.5) // index 3 is particle 1 x-velocity
+    expect(sim.heat[1]).toBe(0)
+  })
+})
+
+describe('shellShare (visual over-sampling of the outer layer)', () => {
+  const p = { massRatio: 1 / 27, radius: 3.9, beta: 1.8, startFactor: 26 / 11.7 }
+  const outer = (sim: TdeSim) => {
+    let k = 0
+    for (let i = 0; i < sim.n; i++) {
+      const d = Math.hypot(
+        sim.pos[3 * i] - sim.centre[0],
+        sim.pos[3 * i + 1] - sim.centre[1],
+        sim.pos[3 * i + 2] - sim.centre[2],
+      )
+      if (d > 0.6 * 3.9) k++
+    }
+    return k / sim.n
+  }
+  it('puts clearly more particles in the outer 40% radius, all still inside R', () => {
+    const base = new TdeSim(3000, p, 3)
+    const boosted = new TdeSim(3000, { ...p, shellShare: 0.35 }, 3)
+    expect(outer(boosted)).toBeGreaterThan(outer(base) + 0.25)
+    for (let i = 0; i < boosted.n; i++)
+      expect(
+        Math.hypot(
+          boosted.pos[3 * i] - boosted.ghost[0],
+          boosted.pos[3 * i + 1] - boosted.ghost[1],
+          boosted.pos[3 * i + 2] - boosted.ghost[2],
+        ),
+      ).toBeLessThanOrEqual(3.9 + 1e-6)
+  })
+})

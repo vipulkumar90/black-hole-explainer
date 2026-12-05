@@ -36,10 +36,9 @@ Open **Sandbox** in the top bar to get the black hole to yourself:
 - The **Light bending** slider scales how strongly gravity bends light. At 0% light travels straight: the disk
   is a flat ring and the shadow shrinks to the real event horizon. Turn it up and the far side lifts over the top;
   past about two thirds, light can orbit and the photon ring appears.
-- **Feed it a star** shows a Sun-like star stretched and torn apart by tides, with the disk flaring afterwards.
+- **Feed it a star** runs a particle simulation of a Sun-like star falling in, stretched and torn by tides, its gas streaming back, colliding and settling into a disk. The black hole's gravity, the star's own gravity and the tides are computed; gas collisions and heating use a made-up rate. The star is a scale model (about 1.5 times the shadow's size), not to scale, and exists only while this runs.
 - **Save a picture** downloads a PNG at phone-wallpaper, wide or square size, made on demand at full quality.
 - **Picture quality** (Auto / High) and **Look** (Real / Cinematic), both remembered. High is sharper and redraws detail when the view is still, at the cost of battery. Cinematic is the film-style even glow, not the real Doppler brightness asymmetry.
-- **Show a star** (on by default, remembered) adds a scale-model companion star about 1.5 times the size of the black hole's shadow. It is drawn for illustration, not to scale and not bent by gravity; the light bending around the black hole is the real physics. Sandbox only.
 - An optional **soft hum** (off by default, remembered; space itself is silent, so it is made up) rises as you move the camera.
 
 Available in **English and 日本語**, in **light and dark** mode, and built for **phone, tablet and
