@@ -5,7 +5,7 @@ play in a sandbox where a real-time gravitational-lensing shader bends light aro
 
 **Live:** https://vipulkumar90.github.io/black-hole-explainer/
 
-![Dragging the light-bending slider in the sandbox: the disk flattens as gravity's grip on light is turned down, then wraps back over the shadow](docs/demo.gif)
+![Dragging the light-bending slider in the sandbox: the disk flattens as gravity's grip on light is turned down to 0%, then wraps back over the shadow](docs/demo.gif)
 
 | Story (desktop) | Story (phone) |
 | --- | --- |
@@ -31,6 +31,11 @@ The gas moving toward you looks brighter (Doppler beaming), and a thin photon ri
 
 ## The sandbox
 Open **Sandbox** in the top bar to get the black hole to yourself:
+
+| Sandbox (desktop) | Sandbox (phone) |
+| --- | --- |
+| ![The sandbox on desktop: the lensed disk wrapped over and under the shadow beside the controls for light bending, picture quality and look](docs/sandbox-desktop.jpg) | ![The sandbox on a phone: the black hole fills the stage with the controls in a bottom sheet](docs/sandbox-phone.jpg) |
+
 - **Drag** to orbit, including underneath the disk and over its pole, where the disk shows face-on.
 - **Pinch or scroll** to zoom (one wheel notch is a gentle step on any mouse or trackpad), and **double-tap or double-click** to reset. Keyboard: arrow keys orbit, `+`/`−` zoom, `0` resets.
 - The **Light bending** slider scales how strongly gravity bends light. At 0% light travels straight: the disk
