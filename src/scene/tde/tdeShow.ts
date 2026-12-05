@@ -246,3 +246,69 @@ export class TdeShow {
     while (this.history.length > 2 && this.history[1].s < s - 2 * STABLE_WINDOW) this.history.shift()
   }
 }
+
+/** Linear blend of two frames (a at f = 0, b at f = 1); the phase is a's. Writes into `out` if it has the same n. */
+export function lerpFrame(a: TdeFrame, b: TdeFrame, f: number, t: number, out?: TdeFrame): TdeFrame {
+  const n = a.n
+  const o: TdeFrame =
+    out && out.n === n
+      ? out
+      : {
+          n,
+          pos: new Float32Array(3 * n),
+          heat: new Float32Array(n),
+          centre: [0, 0, 0],
+          bound: 0,
+          consumed: 0,
+          phase: a.phase,
+          t,
+        }
+  const g = 1 - f
+  for (let i = 0; i < 3 * n; i++) o.pos[i] = g * a.pos[i] + f * b.pos[i]
+  for (let i = 0; i < n; i++) o.heat[i] = g * a.heat[i] + f * b.heat[i]
+  for (let k = 0; k < 3; k++) o.centre[k] = g * a.centre[k] + f * b.centre[k]
+  o.bound = g * a.bound + f * b.bound
+  o.consumed = g * a.consumed + f * b.consumed
+  o.phase = a.phase
+  o.t = t
+  return o
+}
+
+/**
+ * Produces deterministic frames at arbitrary show times (the reduced-motion stills). It runs one TdeShow forward and
+ * interpolates between the two key frames around the requested time; a request earlier than what it holds restarts it.
+ * Used synchronously by TdeController.stillAt and inside the worker for TdeController.stillAtAsync (same numbers).
+ */
+export class StillMaker {
+  private show: TdeShow | null = null
+  private prev: TdeFrame | null = null
+  private cur: TdeFrame | null = null
+  readonly n: number
+  readonly seed: number
+  constructor(n: number, seed: number) {
+    this.n = n
+    this.seed = seed
+  }
+
+  /** The frame at show time s (clamped to 0..duration). A new object each call. */
+  at(showSeconds: number): TdeFrame {
+    const s = Math.min(Math.max(Number.isFinite(showSeconds) ? showSeconds : 0, 0), SHOW_DURATION)
+    if (!this.show || !this.cur || s < (this.prev ?? this.cur).t) {
+      this.show = new TdeShow(this.n, this.seed)
+      this.prev = null
+      this.cur = this.show.next()
+    }
+    while (this.cur && this.cur.t < s) {
+      const nxt = this.show.next()
+      if (!nxt) break
+      this.prev = this.cur
+      this.cur = nxt
+    }
+    const cur = this.cur!
+    const prev = this.prev
+    if (!prev || cur.t <= prev.t || s >= cur.t) return lerpFrame(cur, cur, 0, s)
+    const frame = lerpFrame(prev, cur, (s - prev.t) / (cur.t - prev.t), s)
+    frame.phase = prev.phase
+    return frame
+  }
+}

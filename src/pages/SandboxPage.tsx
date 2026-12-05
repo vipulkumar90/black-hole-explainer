@@ -58,8 +58,10 @@ export function SandboxPage() {
   const [starPhase, setStarPhase] = useState<TdePhase | null>(null)
   const [hasGl, setHasGl] = useState(true) // false: only the static fallback drawing is shown, so there is nothing to feed
   const [starDone, setStarDone] = useState(false) // a run has finished: show what the example means
+  const showHonest = starPhase !== null || starDone
   const onStarPhase = (p: TdePhase | null, finished: boolean) => {
     setStarPhase(p)
+    if (p === 'approach') setStarDone(false) // a new run: forget the last result
     if (finished) setStarDone(true) // only a run that went to the end explains itself (not Stop or scrolling away)
   }
 
@@ -126,29 +128,38 @@ export function SandboxPage() {
             onStarPhase={onStarPhase}
             onWebgl={setHasGl}
           />
-          <p id={hintId} className={`sandbox__hint ${interacted ? 'is-hidden' : ''}`}>
+          <p id={hintId} className={`sandbox__hint ${interacted || showHonest ? 'is-hidden' : ''}`}>
             {t(coarse ? 'sandbox.hintTouch' : 'sandbox.hintMouse')}
           </p>
         </div>
         <h1 className="sandbox__title">{t('sandbox.title')}</h1>
         {/* Beside the interactive layer, not inside it, so pressing it never counts as a drag */}
-        <div className="sandbox__star" hidden={!hasGl}>
+        <div className={`sandbox__star ${sheet ? 'is-sheet' : ''}`} hidden={!hasGl}>
           <button
             type="button"
             className="sandbox__star-btn"
-            onClick={() => (starPhase !== null && !reduced ? scene.current?.stopStar() : scene.current?.feedStar())}
+            onClick={() => {
+              setStarDone(false) // starting or stopping: no old result text
+              if (starPhase !== null && !reduced) {
+                scene.current?.stopStar()
+              } else {
+                scene.current?.feedStar()
+                // Flip to Stop at once (the first frame can take a moment), so a second click stops instead of restarting
+                if (!reduced) setStarPhase('approach')
+              }
+            }}
           >
             {t(starPhase === null ? 'sandbox.star.start' : reduced ? 'sandbox.star.next' : 'sandbox.star.stop')}
           </button>
           <p className="sandbox__star-note" aria-live="polite">
-            {starPhase === 'done' || (starPhase === null && starDone)
+            {starDone || starPhase === 'done'
               ? t('sandbox.star.result', { n: Math.round(TEAR_RADIUS) })
               : starPhase !== null
                 ? t(`sandbox.star.phase.${starPhase}`)
                 : ''}
           </p>
-          {/* What is exact and what is modelled; shown while it runs and after, so the picture is never oversold */}
-          {(starPhase !== null || starDone) && <p className="sandbox__star-honest">{t('sandbox.star.honest')}</p>}
+          {/* Wide layout: what is exact and what is modelled sits under the caption while it runs and after */}
+          {!sheet && showHonest && <p className="sandbox__star-honest">{t('sandbox.star.honest')}</p>}
         </div>
       </div>
 
@@ -208,6 +219,8 @@ export function SandboxPage() {
             </div>
           </dl>
 
+          {/* Phone layout: the long note lives in the sheet, so it never covers the picture */}
+          {sheet && showHonest && <p className="sandbox__star-honest is-sheet">{t('sandbox.star.honest')}</p>}
           <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
             {t('sandbox.reset')}
           </button>

@@ -232,7 +232,6 @@
   text-align: right;
   text-wrap: balance;
 }
-/* Empty: no box, but the element stays in the accessibility tree so its first message is announced (display:none would remove the live region) */
 .sandbox__star-honest {
   margin: 0;
   padding: var(--space-2) var(--space-3);
@@ -243,6 +242,40 @@
   line-height: 1.4;
   text-align: right;
 }
+/* Phone / bottom-sheet layout: only the short caption stays on the stage, as a small strip at the bottom
+   (above the sheet handle, clear of the hole); the honest note moves into the sheet. */
+.sandbox__star.is-sheet {
+  display: contents; /* the button keeps its corner via the rule below; the caption positions against the stage */
+}
+.sandbox__star.is-sheet .sandbox__star-btn {
+  position: absolute;
+  top: var(--space-3);
+  right: max(var(--space-4), var(--safe-right));
+}
+.sandbox__star.is-sheet .sandbox__star-note {
+  position: absolute;
+  left: max(var(--space-3), var(--safe-left, 0px));
+  right: max(var(--space-3), var(--safe-right));
+  bottom: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--step--2, 0.75rem);
+  line-height: 1.35;
+  text-align: center;
+  background: rgb(0 0 0 / 0.5);
+}
+.sandbox__star.is-sheet .sandbox__star-note:empty {
+  display: block;
+  padding: 0;
+  background: none;
+}
+.sandbox__star-honest.is-sheet {
+  background: none;
+  color: var(--muted); /* on the sheet's theme colours, not the dark stage */
+  padding: 0;
+  text-align: left;
+  margin-top: var(--space-3);
+}
+/* Empty: no box, but the element stays in the accessibility tree so its first message is announced (display:none would remove the live region) */
 .sandbox__star-note:empty {
   padding: 0;
   background: none;
@@ -419,6 +452,9 @@
 /* Narrow phones: the star button drops below the title so the two never crowd each other (esp. the longer JA title) */
 @media (max-width: 480px) {
   .sandbox__star {
+    top: calc(var(--space-4) + 2.75rem);
+  }
+  .sandbox__star.is-sheet .sandbox__star-btn {
     top: calc(var(--space-4) + 2.75rem);
   }
 }

@@ -243,59 +243,65 @@ export class TdeSim {
     this.boundFraction = k / this.n
   }
 
-  /** Total acceleration of particle i (black hole + the star's mean-field pull) into this.a. */
-  private accel(i: number, x: number, y: number, z: number) {
-    pwAcceleration(x, y, z, this.a)
-    const dx = x - this.centre[0]
-    const dy = y - this.centre[1]
-    const dz = z - this.centre[2]
-    const s = this.plummer
-    const k = (-this.gm * this.boundFraction) / Math.pow(dx * dx + dy * dy + dz * dz + s * s, 1.5)
-    this.a[0] += k * dx
-    this.a[1] += k * dy
-    this.a[2] += k * dz
-    void i
+  /**
+   * Half-kick (velocity += h * acceleration) of every live particle: black-hole gravity plus the star's mean-field pull.
+   * Written as one tight loop over the typed arrays with the constants hoisted (this is the hot loop of the whole show);
+   * if `drift` is set the particle is also moved by `drift * v` right after its kick (kick and drift of one particle
+   * do not depend on the others, so fusing them gives the same numbers as two separate loops).
+   */
+  private kick(h: number, drift: number) {
+    const { pos, vel, n, cap2 } = this
+    const cx = this.centre[0]
+    const cy = this.centre[1]
+    const cz = this.centre[2]
+    const s2 = this.plummer * this.plummer
+    const kg = -this.gm * this.boundFraction
+    for (let i = 0, j = 0; i < n; i++, j += 3) {
+      let x = pos[j]
+      let y = pos[j + 1]
+      let z = pos[j + 2]
+      const r2 = x * x + y * y + z * z
+      if (r2 <= cap2) continue // swallowed
+      // Paczynski-Wiita: a = -GM / (r-1)^2 * r_hat
+      const r = Math.sqrt(r2)
+      const d = r - 1
+      const kb = -GM / (d * d * r)
+      // star's Plummer pull toward its centre, weighted by the bound share
+      const dx = x - cx
+      const dy = y - cy
+      const dz = z - cz
+      const q = dx * dx + dy * dy + dz * dz + s2
+      const ks = kg / (q * Math.sqrt(q)) // q^(3/2)
+      const vx = (vel[j] += h * (kb * x + ks * dx))
+      const vy = (vel[j + 1] += h * (kb * y + ks * dy))
+      const vz = (vel[j + 2] += h * (kb * z + ks * dz))
+      if (drift !== 0) {
+        x += drift * vx
+        y += drift * vy
+        z += drift * vz
+        pos[j] = x
+        pos[j + 1] = y
+        pos[j + 2] = z
+      }
+    }
   }
 
-  /** Advance every particle by dt with leapfrog (kick-drift-kick). Particles that fall inside r = 1 are frozen there. */
+  /** Advance every particle by dt with leapfrog (kick-drift-kick). Particles that fall inside the capture radius are frozen/parked. */
   step(dt: number): void {
-    const { pos, vel, n } = this
-    for (let i = 0; i < n; i++) {
-      const x = pos[3 * i]
-      const y = pos[3 * i + 1]
-      const z = pos[3 * i + 2]
-      if (x * x + y * y + z * z <= this.cap2) continue // swallowed
-      this.accel(i, x, y, z)
-      vel[3 * i] += 0.5 * dt * this.a[0]
-      vel[3 * i + 1] += 0.5 * dt * this.a[1]
-      vel[3 * i + 2] += 0.5 * dt * this.a[2]
-    }
-    for (let i = 0; i < n; i++) {
-      const r2 = pos[3 * i] ** 2 + pos[3 * i + 1] ** 2 + pos[3 * i + 2] ** 2
-      if (r2 <= this.cap2) continue
-      pos[3 * i] += dt * vel[3 * i]
-      pos[3 * i + 1] += dt * vel[3 * i + 1]
-      pos[3 * i + 2] += dt * vel[3 * i + 2]
-    }
+    const { n } = this
+    this.kick(0.5 * dt, dt) // first half-kick fused with the drift
     this.ghostKick(0.5 * dt)
     for (let k = 0; k < 3; k++) this.ghost[k] += dt * this.ghost[3 + k]
     this.capture()
     this.updateCentre()
-    for (let i = 0; i < n; i++) {
-      const x = pos[3 * i]
-      const y = pos[3 * i + 1]
-      const z = pos[3 * i + 2]
-      if (x * x + y * y + z * z <= this.cap2) continue
-      this.accel(i, x, y, z)
-      vel[3 * i] += 0.5 * dt * this.a[0]
-      vel[3 * i + 1] += 0.5 * dt * this.a[1]
-      vel[3 * i + 2] += 0.5 * dt * this.a[2]
-    }
+    // second half-kick
+    this.kick(0.5 * dt, 0)
     this.ghostKick(0.5 * dt)
     this.time += dt
     if (this.params.damping > 0 && this.pastPeriapsis()) this.dissipate(dt)
     const cool = Math.exp(-dt / COOLING_TIME)
-    for (let i = 0; i < n; i++) this.heat[i] *= cool
+    const heat = this.heat
+    for (let i = 0; i < n; i++) heat[i] *= cool
   }
 
   /** Half-kick of the ghost orbit (the same leapfrog as the particles, black-hole gravity only). */

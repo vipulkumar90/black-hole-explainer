@@ -5,10 +5,10 @@
 
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ORBIT } from '../camera'
-import { projectStar } from '../starPlacement'
+import { projectStar, SHADOW_B, STAR_RADIUS } from '../starPlacement'
 import { computeView } from '../view'
 import { DEG, mapPositions, simToScene, START_PHI, TILT, yawForStart, type Mapping } from './mapping'
-import { STAR_PARAMS } from './tdeShow'
+import { STAR_PARAMS, TdeShow } from './tdeShow'
 import { TdeSim } from '../../physics/tdeSim'
 
 const cross = (a: number[], b: number[]) => [
@@ -69,10 +69,10 @@ describe('the star in the scene', () => {
   it('starts 26 r_s out, behind and to the left of the hole, and on screen at the default camera, upper left', () => {
     const p = map(Array.from(sim.centre), m)
     expect(Math.hypot(p[0], p[1], p[2])).toBeCloseTo(26, 0)
-    expect(Math.atan2(p[2], p[0])).toBeCloseTo(START_PHI, 1) // (the tilt moves it by under half a degree)
+    expect(Math.atan2(p[2], p[0])).toBeCloseTo(START_PHI, 0) // (the large tilt moves it by several degrees)
     expect(p[0]).toBeLessThan(-10)
-    expect(p[2]).toBeLessThan(-10)
-    expect(p[1]).toBeGreaterThan(1) // a little above the disk plane (the orbit is tilted)
+    expect(p[2]).toBeLessThan(-5)
+    expect(p[1]).toBeGreaterThan(5) // well above the disk plane (the orbit is tilted)
     const view = computeView(1200, 800, 'sandbox')
     const d = projectStar(DEFAULT_ORBIT, view, p as [number, number, number], 3.9, 800)!
     expect(d).not.toBeNull()
@@ -94,4 +94,51 @@ describe('the star in the scene', () => {
     const phi1 = Math.atan2(r[2] + h * v[2], r[0] + h * v[0])
     expect(phi1).toBeLessThan(phi0)
   })
+})
+
+describe('the star path on screen at the default camera', () => {
+  // Ghost (star centre) path in the sim frame over the show, sampled at the key frames.
+  const show = new TdeShow(300, 1)
+  const rec: { t: number; g: number[]; bound: number }[] = []
+  for (let f = show.next(); f; f = show.next())
+    rec.push({ t: f.t, g: Array.from(show.sim.ghost.slice(0, 3)), bound: f.bound })
+  const m: Mapping = { yaw: yawForStart(rec[0].g, START_PHI), tilt: TILT }
+
+  for (const [w, h] of [
+    [1440, 900], // 16:10 desktop
+    [390, 844], // 9:19 phone
+  ]) {
+    const view = computeView(w, h, 'sandbox')
+    // shadow radius on screen: critical impact parameter 2.598 seen from the default distance
+    const shadowPx = (SHADOW_B / Math.sqrt(DEFAULT_ORBIT.dist ** 2 - SHADOW_B ** 2)) * ((0.5 * h) / view.tanHalf)
+    const discs = rec.map((r) => {
+      const p = [0, 0, 0]
+      simToScene(r.g[0], r.g[1], r.g[2], m, p)
+      return { r, d: projectStar(DEFAULT_ORBIT, view, p as [number, number, number], STAR_RADIUS, h)! }
+    })
+
+    it(`${w}x${h}: starts upper left, and the disc centre stays inside the canvas for the first 8 s (the disc is visible until bound < 0.7, about 7.8 s)`, () => {
+      expect(discs[0].d.cx).toBeLessThan(view.cx)
+      expect(discs[0].d.cy).toBeGreaterThan(h - view.cy)
+      for (const { r, d } of discs) {
+        if (r.t > 8) break
+        expect(d).not.toBeNull()
+        const margin = 0.3 * d.radiusPx
+        expect(d.cx).toBeGreaterThan(margin)
+        expect(d.cx).toBeLessThan(w - margin)
+        expect(d.cy).toBeGreaterThan(margin)
+        expect(d.cy).toBeLessThan(h - margin)
+      }
+    })
+
+    it(`${w}x${h}: while the disc is still a star (bound > 0.7) it keeps clear of the shadow (>= 0.8 x the sum of the two radii)`, () => {
+      let minRatio = Infinity
+      for (const { r, d } of discs) {
+        if (r.bound <= 0.7) continue
+        const dist = Math.hypot(d.cx - view.cx, d.cy - (h - view.cy))
+        minRatio = Math.min(minRatio, dist / (d.radiusPx + shadowPx))
+      }
+      expect(minRatio).toBeGreaterThanOrEqual(0.8)
+    })
+  }
 })

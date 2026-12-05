@@ -14,9 +14,9 @@
  */
 
 import type { Orbit } from '../camera'
-import { shadowImpact } from '../starPlacement'
+import { cameraBasis, shadowImpact } from '../starPlacement'
 import type { View } from '../view'
-import { bentProject } from './bendTable'
+import { makeBender } from './bendTable'
 
 /**
  * Floats per particle instance: x, y (render px, origin bottom-left), halo radius (px), heat 0..1, alpha, behind (0 or 1),
@@ -53,9 +53,9 @@ const HALO_RS = 0.5
 const MIN_HALO_PX = 3.5
 
 /** Particles farther than this from the hole (r_s) are not drawn; they fade out over the last third. */
-const FAR_CULL = 30
+const FAR_CULL = 22
 const smoothFar = (r: number) => {
-  const t = Math.min(1, Math.max(0, (r - 0.55 * FAR_CULL) / (0.45 * FAR_CULL)))
+  const t = Math.min(1, Math.max(0, (r - 0.5 * FAR_CULL) / (0.5 * FAR_CULL)))
   return t * t * (3 - 2 * t)
 }
 /** Largest halo radius, as a fraction of the render height. */
@@ -73,32 +73,11 @@ export function horizonFade(r: number): number {
 }
 
 /**
- * Gas moves round the hole the way the disk does (the shader: velocity (z, 0, -x) / rho). Returns the sprite's long axis on
- * screen (unit vector, y up) and its elongation: faster (nearer the hole) gas is smeared more, like a motion streak.
- */
-function streak(
-  o: BuildOptions,
-  p: readonly number[],
-  r: number,
-  q: { x: number; y: number },
-): [number, number, number] {
-  const rho = Math.hypot(p[0], p[2])
-  if (rho < 0.5) return [1, 0, 1]
-  const t = [(0.5 * p[2]) / rho, 0, (-0.5 * p[0]) / rho]
-  const q2 = bentProject(o.orbit, o.view, o.cssH, [p[0] + t[0], p[1], p[2] + t[2]], o.gravity)
-  if (!q2) return [1, 0, 1]
-  const dx = q2.x - q.x
-  const dy = q2.y - q.y
-  const l = Math.hypot(dx, dy)
-  if (l < 1e-6) return [1, 0, 1]
-  const speed = Math.sqrt(0.5 / Math.max(r - 1, 0.3)) // orbital speed in units of c
-  return [dx / l, dy / l, 1 + Math.min(1.3, 2.6 * speed)]
-}
-
-/**
  * Writes one instance per visible particle into `out` (STRIDE floats each) and returns how many were written.
- * Skipped: particles at or inside the horizon, behind the camera, or off screen. While the star is still bound, the gas
- * keeps the star's own orange instead of its heat colour.
+ * Skipped early: NaN, particles at or inside the horizon, far gas, behind the camera, or off screen. While the star is
+ * still bound, the gas keeps the star's own orange instead of its heat colour. Gas moves round the hole the way the disk
+ * does (the shader: velocity (z, 0, -x) / rho); each sprite is stretched along that flow on screen (a motion streak, longer
+ * for faster gas nearer the hole). The flow direction uses the straight projection (cheap), the position the bent one.
  */
 export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float32Array): number {
   const n = Math.min(frame.n, MAX_PARTICLES, Math.floor(out.length / STRIDE))
@@ -107,24 +86,44 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
   // Many particles add up: keep the total brightness about the same whether there are 2000 or 8000.
   const gain = Math.min(2.5, 4500 / Math.max(n, 1))
   const star = Math.min(1, Math.max(0, (frame.bound - 0.5) / 0.4)) // 1 while it is still the star
+  const bend = makeBender(o.orbit, o.view, o.cssH, o.gravity) // camera set up once per frame
+  const { right, up } = cameraBasis(o.orbit)
+  const q = new Float64Array(5) // x, y, depth, k, b
+  const dist = o.orbit.dist
+  const pos = frame.pos
   let m = 0
   for (let i = 0; i < n; i++) {
-    const px = frame.pos[3 * i]
-    const py = frame.pos[3 * i + 1]
-    const pz = frame.pos[3 * i + 2]
-    if (!(px === px && py === py && pz === pz)) continue // NaN guard
-    const r = Math.hypot(px, py, pz)
-    if (r > FAR_CULL) continue // the unbound half of the star flies off to hundreds of r_s: never draw it
+    const px = pos[3 * i]
+    const py = pos[3 * i + 1]
+    const pz = pos[3 * i + 2]
+    const r2 = px * px + py * py + pz * pz
+    if (!(r2 < FAR_CULL * FAR_CULL)) continue // far (the unbound half flies off to hundreds of r_s) or NaN
+    const r = Math.sqrt(r2)
     const fade = horizonFade(r) * (1 - smoothFar(r))
-    if (fade <= 0) continue
-    const q = bentProject(o.orbit, o.view, o.cssH, [px, py, pz], o.gravity)
-    if (!q) continue
-    const halo = Math.min(MAX_HALO_FRAC * o.height, Math.max(MIN_HALO_PX, HALO_RS * q.k * o.k)) // a sprite near the camera must not become a screen-sized blob
-    const x = q.x * o.k + jx
-    const y = q.y * o.k + jy
+    if (fade <= 0) continue // swallowed or parked at the origin
+    if (!bend(px, py, pz, q)) continue
+    const halo = Math.min(MAX_HALO_FRAC * o.height, Math.max(MIN_HALO_PX, HALO_RS * q[3] * o.k)) // a sprite near the camera must not become a screen-sized blob
+    const x = q[0] * o.k + jx
+    const y = q[1] * o.k + jy
     if (x < -halo || x > o.width + halo || y < -halo || y > o.height + halo) continue
-    const [sx, sy, elong] = streak(o, [px, py, pz], r, q)
-    // Brightness: gas falling in (r under about 8 r_s) glows brighter and hotter; far gas is cooler orange.
+    // flow direction on screen and elongation
+    let sx = 1
+    let sy = 0
+    let elong = 1
+    const rho = Math.sqrt(px * px + pz * pz)
+    if (rho >= 0.5) {
+      const tx = (0.5 * pz) / rho
+      const tz = (-0.5 * px) / rho
+      const dx = tx * right[0] + tz * right[2]
+      const dy = tx * up[0] + tz * up[2]
+      const l = Math.sqrt(dx * dx + dy * dy)
+      if (l > 1e-9) {
+        sx = dx / l
+        sy = dy / l
+        elong = 1 + Math.min(3, 6 * Math.sqrt(0.5 / Math.max(r - 1, 0.3)))
+      }
+    }
+    // Gas falling in (r under about 8 r_s) glows brighter and hotter; far gas is cooler orange.
     const infall = 1 - smoothstep(3, 8, r)
     const heat = Math.min(0.85, frame.heat[i] * (0.6 + 0.4 * (1 - smoothstep(6, 30, r)))) + 0.4 * infall // white only for the infalling few
     const j = m * STRIDE
@@ -133,14 +132,54 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
     out[j + 2] = halo
     out[j + 3] = heat * (1 - 0.55 * star) + 0.3 * star // the star's own cool surface orange while bound
     out[j + 4] = fade * gain * (1 + 1.2 * infall)
-    out[j + 5] = q.depth > o.orbit.dist ? 1 : 0 // farther than the hole: the shadow can hide it
+    out[j + 5] = q[2] > dist ? 1 : 0 // farther than the hole: the shadow can hide it
     out[j + 6] = sx
     out[j + 7] = sy
     out[j + 8] = elong
-    out[j + 9] = infall > 0.25 || heat > 0.7 ? 1 : i % 6 === 0 ? 0.55 : 0 // hot or infalling gas, and a few others, sparkle
+    out[j + 9] = infall > 0.25 || heat > 0.7 ? 1 : i % 16 === 0 ? 0.5 : 0 // hot or infalling gas, and a few others, sparkle
     m++
   }
   return m
+}
+
+/**
+ * The long axis of the gas near the star, as a unit world vector (power iteration on the same covariance as stretchOf).
+ * Returns [1, 0, 0] when there is too little gas near `centre` to say.
+ */
+export function stretchAxis(
+  frame: ParticleFrame,
+  centre: readonly number[],
+  starRadius: number,
+): [number, number, number] {
+  const reach = 2.5 * starRadius
+  let n = 0
+  const c = [0, 0, 0, 0, 0, 0]
+  for (let i = 0; i < frame.n; i++) {
+    const x = frame.pos[3 * i] - centre[0]
+    const y = frame.pos[3 * i + 1] - centre[1]
+    const z = frame.pos[3 * i + 2] - centre[2]
+    if (x * x + y * y + z * z > reach * reach) continue
+    n++
+    c[0] += x * x
+    c[1] += y * y
+    c[2] += z * z
+    c[3] += x * y
+    c[4] += x * z
+    c[5] += y * z
+  }
+  if (n < 10) return [1, 0, 0]
+  let v = [1, 0.7, 0.4]
+  for (let it = 0; it < 12; it++) {
+    const w = [
+      c[0] * v[0] + c[3] * v[1] + c[4] * v[2],
+      c[3] * v[0] + c[1] * v[1] + c[5] * v[2],
+      c[4] * v[0] + c[5] * v[1] + c[2] * v[2],
+    ]
+    const l = Math.hypot(w[0], w[1], w[2])
+    if (l < 1e-12) return [1, 0, 0]
+    v = [w[0] / l, w[1] / l, w[2] / l]
+  }
+  return [v[0], v[1], v[2]]
 }
 
 /**
@@ -193,7 +232,7 @@ export function shadowRadiusPx(o: BuildOptions): number {
 /** Gas density is splatted at this fraction of the render size (one cheap instanced draw), then resolved to colour at full size. */
 const DENSITY_SCALE = 0.5
 /** Radius of a particle's density Gaussian, in units of its sprite radius (about 1.5 to 3 particle spacings on screen). */
-const SPLAT_RADIUS = 1.5
+const SPLAT_RADIUS = 1.4
 
 const VERT = `#version 300 es
 layout(location = 0) in vec2 aCorner;   // quad corner -1..1
@@ -276,7 +315,7 @@ out vec4 outColor;
 void main() {
   float d2 = dot(vQ, vQ);
   if (d2 >= 1.0) discard;
-  float g = exp(-d2 * 4.0) * (1.0 - smoothstep(0.7, 1.0, d2)) * vAlpha * uDensScale * 0.13;
+  float g = exp(-d2 * 4.0) * (1.0 - smoothstep(0.7, 1.0, d2)) * vAlpha * uDensScale * 0.09;
   if (vBehind > 0.5) {
     g *= clamp((length(gl_FragCoord.xy - uMask.xy) - uMask.z) / max(uMask.w, 1e-3) + 0.5, 0.0, 1.0);
   }
@@ -494,8 +533,9 @@ export class ParticleLayer {
     const prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null
     const prevVp = gl.getParameter(gl.VIEWPORT) as Int32Array
     const prevClear = gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array
-    const prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null
     const prevActive = gl.getParameter(gl.ACTIVE_TEXTURE) as number
+    gl.activeTexture(gl.TEXTURE0) // work on unit 0 and put it (and the active unit) back exactly as found
+    const prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null
     const blendOn = gl.isEnabled(gl.BLEND)
     const srcRgb = gl.getParameter(gl.BLEND_SRC_RGB) as number
     const dstRgb = gl.getParameter(gl.BLEND_DST_RGB) as number
@@ -559,8 +599,8 @@ export class ParticleLayer {
     gl.uniform1f(this.us.uIntensity, intensity)
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count)
 
-    gl.activeTexture(prevActive)
     gl.bindTexture(gl.TEXTURE_2D, prevTex)
+    gl.activeTexture(prevActive)
     gl.bindVertexArray(prevVao)
     gl.bindBuffer(gl.ARRAY_BUFFER, prevBuf)
     gl.useProgram(prevProg)

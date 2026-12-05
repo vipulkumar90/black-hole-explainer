@@ -11,7 +11,7 @@
 export type StarPhase = 'approach' | 'stretch' | 'torn' | 'stream' | 'disk'
 
 /** Show-time seconds of the reduced-motion stills: approach, stretching, torn apart, the disk after. */
-export const STAR_STILLS = [2.5, 5, 8, 18] as const
+export const STAR_STILLS = [1.5, 4.5, 8.5, 16] as const
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -36,9 +36,9 @@ export function stepFlare(e: number, dConsumed: number, dt: number): number {
   return e * Math.exp(-Math.max(0, dt) / FLARE_DECAY) + FLARE_PER_MASS * Math.max(0, dConsumed)
 }
 
-/** The disk brightness factor for an excess: 1 with none, saturating smoothly at 2.5 (up to about 2.5x as the star falls in). */
+/** The disk brightness factor for an excess: 1 with none, saturating smoothly at 1.6 (a flare, not a white-out). */
 export function diskGainFromFlare(e: number): number {
-  return 1 + 1.5 * Math.tanh(Math.max(0, e) / 1.5)
+  return 1 + 0.6 * Math.tanh(Math.max(0, e) / 1.2)
 }
 
 /** The gain a still picture shows (no history to decay from): as if the mass fell in just now, weaker once the disk has formed. */

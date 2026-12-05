@@ -10,6 +10,7 @@ import {
   horizonFade,
   shadowRadiusPx,
   stretchOf,
+  stretchAxis,
   type BuildOptions,
 } from './ParticleLayer'
 
@@ -78,24 +79,27 @@ describe('buildInstances', () => {
     expect(out[2]).toBeGreaterThan(out[STRIDE + 2]) // the near one is bigger
     expect(out[STRIDE + 2]).toBeGreaterThanOrEqual(3)
   })
-  it('builds 8000 particles quickly', () => {
-    const n = 8000
+  it('builds 9000 particles quickly (all drawn, at full and at weak gravity)', () => {
+    const n = 9000
     const pos = new Float32Array(3 * n)
     for (let i = 0; i < n; i++) {
       const a = i * 0.37
-      const r = 3 + (i % 400) * 0.05
+      const r = 3 + (i % 400) * 0.06
       pos[3 * i] = r * Math.cos(a)
       pos[3 * i + 1] = (i % 7) * 0.2 - 0.6
       pos[3 * i + 2] = r * Math.sin(a)
     }
     const out = new Float32Array(MAX_PARTICLES * STRIDE)
     const f = { n, pos, heat: new Float32Array(n).fill(0.4), bound: 0 }
-    buildInstances(f, opts, out) // the first call builds the bend table
-    const t0 = performance.now()
-    for (let i = 0; i < 5; i++) buildInstances(f, opts, out)
-    const per = (performance.now() - t0) / 5
-    console.log('buildInstances 8000 particles:', per.toFixed(1), 'ms')
-    expect(per).toBeLessThan(60)
+    for (const g of [1, 0.06]) {
+      const o = { ...opts, gravity: g }
+      buildInstances(f, o, out) // the first call builds the bend tables
+      const t0 = performance.now()
+      for (let i = 0; i < 10; i++) buildInstances(f, o, out)
+      const per = (performance.now() - t0) / 10
+      console.log(`buildInstances 9000 particles, g=${g}: ${per.toFixed(2)} ms`)
+      expect(per).toBeLessThan(20) // generous (a busy CI machine); the target is under 4 ms
+    }
   })
   it('has a shadow radius near the shadow edge on screen', () => {
     const px = shadowRadiusPx(opts)
@@ -126,5 +130,19 @@ describe('stretchOf', () => {
   })
   it('is 1 with nothing near', () => {
     expect(stretchOf(frame([[100, 0, 0]]), [0, 0, 0], 3.9)).toBe(1)
+  })
+})
+
+describe('stretchAxis', () => {
+  it('finds the long axis of a cloud pulled along z', () => {
+    const pts: number[][] = []
+    for (let i = 0; i < 400; i++)
+      pts.push([((i * 7) % 11) * 0.1 - 0.5, ((i * 5) % 13) * 0.1 - 0.6, ((i % 40) - 20) * 0.4])
+    const [x, y, z] = stretchAxis(frame(pts), [0, 0, 0], 3.9)
+    expect(Math.abs(z)).toBeGreaterThan(0.95)
+    expect(Math.abs(x) + Math.abs(y)).toBeLessThan(0.3)
+  })
+  it('falls back to x with nothing near', () => {
+    expect(stretchAxis(frame([[100, 0, 0]]), [0, 0, 0], 3.9)).toEqual([1, 0, 0])
   })
 })

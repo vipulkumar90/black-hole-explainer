@@ -151,11 +151,8 @@ function buildTable(): Table {
   return { w }
 }
 
-/** b / r for a source at u (= 1/r, in the rescaled units) that has been swept Phi round, camera at infinity. */
-function lookup(t: Table, u: number, phi: number): number {
-  const fr = ((Math.sqrt(u) - S_MIN) / (1 - S_MIN)) * (ROWS - 1)
-  const r0 = Math.min(ROWS - 2, Math.max(0, Math.floor(fr)))
-  const ty = Math.min(1, Math.max(0, fr - r0))
+/** b / r for a source whose table row is (r0, ty) (see rowOf), swept Phi round, camera at infinity. */
+function lookupRow(t: Table, r0: number, ty: number, phi: number): number {
   const fc = (Math.min(PHI_MAX, Math.max(0, phi)) / PHI_MAX) * (COLS - 1)
   const c0 = Math.min(COLS - 2, Math.max(0, Math.floor(fc)))
   const tx = fc - c0
@@ -164,6 +161,33 @@ function lookup(t: Table, u: number, phi: number): number {
   const top = t.w[a] * (1 - tx) + t.w[a + 1] * tx
   const bot = t.w[b] * (1 - tx) + t.w[b + 1] * tx
   return top * (1 - ty) + bot * ty
+}
+
+/** The camera-distance integral I(b, 1/D) on a grid of b (it is smooth, so lookup replaces a quadrature per particle). */
+const OBS_N = 96
+let obsCache: { Dt: number; vals: Float64Array } | null = null
+function observerTable(Dt: number): Float64Array {
+  if (obsCache && obsCache.Dt === Dt) return obsCache.vals
+  const vals = new Float64Array(OBS_N + 1)
+  for (let i = 0; i <= OBS_N; i++) vals[i] = sweep(Math.max((i / OBS_N) * 0.98 * Dt, 1e-3), 1 / Dt, GL_FAST)
+  obsCache = { Dt, vals }
+  return vals
+}
+function observerSweep(vals: Float64Array, Dt: number, b: number): number {
+  const f = Math.min(OBS_N - 1e-9, Math.max(0, (b / (0.98 * Dt)) * OBS_N))
+  const i = Math.floor(f)
+  return vals[i] + (vals[i + 1] - vals[i]) * (f - i)
+}
+
+/** The fixed-point solve for b (rescaled units) given u = g / r, the swept angle psi, and the camera-distance table. */
+function solveImpact(t: Table, vals: Float64Array, Dt: number, u: number, psi: number): number {
+  const fr = ((Math.sqrt(u) - S_MIN) / (1 - S_MIN)) * (ROWS - 1) // the row depends on u only: find it once
+  const r0 = Math.min(ROWS - 2, Math.max(0, Math.floor(fr)))
+  const ty = Math.min(1, Math.max(0, fr - r0))
+  const inv = 1 / u
+  let bt = lookupRow(t, r0, ty, psi) * inv
+  for (let it = 0; it < 4; it++) bt = lookupRow(t, r0, ty, psi + observerSweep(vals, Dt, Math.min(bt, 0.98 * Dt))) * inv
+  return Math.min(bt, 0.98 * Dt)
 }
 
 /**
@@ -176,74 +200,86 @@ export function bendImpact(g: number, D: number, r: number, psi: number): number
   const u = g / r // 1 / (r / g)
   if (u < U_MIN) return null
   const Dt = D / g
-  const uo = 1 / Dt
-  const t = (table ??= buildTable())
-  let bt = lookup(t, u, psi) / u
-  for (let it = 0; it < 4; it++) {
-    // The camera is at D, not infinity: the ray swept extra angle I(b, 1/D) on the way in from infinity.
-    const extra = sweep(Math.min(bt, 0.98 * Dt), uo, GL_FAST)
-    bt = lookup(t, u, psi + extra) / u
-  }
-  return Math.min(bt, 0.98 * Dt) * g
+  return solveImpact((table ??= buildTable()), observerTable(Dt), Dt, u, psi) * g
 }
 
 /** Where a point appears: CSS px (origin bottom-left, like projectStar), depth along the view axis, and the image's b. */
 export type BentPoint = { x: number; y: number; depth: number; b: number | null; k: number }
 
 /**
+ * A projector for one camera and gravity setting, for many points per frame: the camera basis and the camera-distance
+ * table are prepared once. Call it with a world point; it fills `out` = [x, y, depth, k, b] (b is -1 when the straight
+ * projection was used) and returns false when the point is behind the camera. Same maths as bentProject.
+ */
+export type Bender = (px: number, py: number, pz: number, out: Float64Array) => boolean
+
+export function makeBender(orbit: Orbit, view: View, cssH: number, g: number): Bender {
+  const { pos, fwd, right, up } = cameraBasis(orbit)
+  const D = orbit.dist
+  const half = 0.5 * cssH
+  const eo0 = pos[0] / D
+  const eo1 = pos[1] / D
+  const eo2 = pos[2] / D
+  const canBend = g >= MIN_BEND_GRAVITY
+  const Dt = D / g
+  const t = canBend ? (table ??= buildTable()) : null
+  const vals = canBend ? observerTable(Dt) : null
+  const cx = view.cx
+  const cy = cssH - view.cy
+  return (px, py, pz, out) => {
+    const vx = px - pos[0]
+    const vy = py - pos[1]
+    const vz = pz - pos[2]
+    const depth = vx * fwd[0] + vy * fwd[1] + vz * fwd[2]
+    if (!(depth > 0.5)) return false
+    const k = half / (depth * view.tanHalf)
+    const r = Math.sqrt(px * px + py * py + pz * pz)
+    let b = -1
+    let cosPsi = 0
+    if (t && vals && r > 1.02 * g && r < D - 0.3 && g / r >= U_MIN) {
+      cosPsi = Math.min(1, Math.max(-1, (px * eo0 + py * eo1 + pz * eo2) / r))
+      b = solveImpact(t, vals, Dt, g / r, Math.acos(cosPsi)) * g
+    }
+    out[2] = depth
+    out[3] = k
+    out[4] = b
+    if (b < 0) {
+      out[0] = cx + (vx * right[0] + vy * right[1] + vz * right[2]) * k
+      out[1] = cy + (vx * up[0] + vy * up[1] + vz * up[2]) * k
+      return true
+    }
+    // sideways direction toward the point, perpendicular to the camera axis (the ray's plane)
+    let tx = px / r - cosPsi * eo0
+    let ty = py / r - cosPsi * eo1
+    let tz = pz / r - cosPsi * eo2
+    const tl = Math.sqrt(tx * tx + ty * ty + tz * tz)
+    if (tl < 1e-7) {
+      tx = right[0]
+      ty = right[1]
+      tz = right[2] // exactly in line with the camera: the image is a ring; put it to the right
+    } else {
+      tx /= tl
+      ty /= tl
+      tz /= tl
+    }
+    const sn = Math.min(0.999, b / D)
+    const tanA = sn / Math.sqrt(1 - sn * sn) // tan(asin(sn))
+    out[0] = cx + ((tanA * (tx * right[0] + ty * right[1] + tz * right[2])) / view.tanHalf) * half
+    out[1] = cy + ((tanA * (tx * up[0] + ty * up[1] + tz * up[2])) / view.tanHalf) * half
+    return true
+  }
+}
+
+/**
  * Apparent screen position of the world point p (r_s, scene coordinates) for a camera `orbit`, the hole framing `view`,
  * canvas height `cssH` and gravity strength g. `k` is CSS px per r_s at the point's depth (for sizing sprites). Uses the
  * camera convention of projectStar() / rayDirAt(). Falls back to the straight projection when bending is unavailable
- * (b is null then). Null when the point is behind the camera.
+ * (b is null then). Null when the point is behind the camera. (One-off use; for many points use makeBender.)
  */
 export function bentProject(orbit: Orbit, view: View, cssH: number, p: readonly number[], g: number): BentPoint | null {
-  const { pos, fwd, right, up } = cameraBasis(orbit)
-  const vx = p[0] - pos[0]
-  const vy = p[1] - pos[1]
-  const vz = p[2] - pos[2]
-  const depth = vx * fwd[0] + vy * fwd[1] + vz * fwd[2]
-  if (!(depth > 0.5)) return null
-  const half = 0.5 * cssH
-  const k = half / (depth * view.tanHalf)
-  const r = Math.hypot(p[0], p[1], p[2])
-  const D = orbit.dist
-  // angle at the hole between the camera direction and the point
-  const eo = [pos[0] / D, pos[1] / D, pos[2] / D]
-  const cosPsi = Math.min(1, Math.max(-1, (p[0] * eo[0] + p[1] * eo[1] + p[2] * eo[2]) / Math.max(r, 1e-9)))
-  const b = r > 0 ? bendImpact(g, D, r, Math.acos(cosPsi)) : null
-  if (b === null) {
-    return {
-      x: view.cx + (vx * right[0] + vy * right[1] + vz * right[2]) * k,
-      y: cssH - view.cy + (vx * up[0] + vy * up[1] + vz * up[2]) * k,
-      depth,
-      b: null,
-      k,
-    }
-  }
-  // direction in the ray's plane: sideways (toward the point) component of the point's direction, perpendicular to the camera axis
-  let tx = p[0] / r - cosPsi * eo[0]
-  let ty = p[1] / r - cosPsi * eo[1]
-  let tz = p[2] / r - cosPsi * eo[2]
-  const tl = Math.hypot(tx, ty, tz)
-  if (tl < 1e-7) {
-    // exactly in line with the camera: the image is a ring; put it to the right
-    tx = right[0]
-    ty = right[1]
-    tz = right[2]
-  } else {
-    tx /= tl
-    ty /= tl
-    tz /= tl
-  }
-  const alpha = Math.asin(Math.min(0.999, b / D))
-  const tanA = Math.tan(alpha)
-  return {
-    x: view.cx + ((tanA * (tx * right[0] + ty * right[1] + tz * right[2])) / view.tanHalf) * half,
-    y: cssH - view.cy + ((tanA * (tx * up[0] + ty * up[1] + tz * up[2])) / view.tanHalf) * half,
-    depth,
-    b,
-    k,
-  }
+  const out = new Float64Array(5)
+  if (!makeBender(orbit, view, cssH, g)(p[0], p[1], p[2], out)) return null
+  return { x: out[0], y: out[1], depth: out[2], k: out[3], b: out[4] < 0 ? null : out[4] }
 }
 
 /**

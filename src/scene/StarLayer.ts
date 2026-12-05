@@ -14,10 +14,15 @@ in vec2 aPos;               // unit quad corner, -1..1
 uniform vec2 uRes;          // framebuffer size in pixels
 uniform vec2 uCenter;       // star centre in pixels (origin bottom-left)
 uniform float uRadiusPx;
+uniform vec3 uStretch;      // cos and sin of the elongation axis (screen, y up) and the stretch factor F (1 = round)
 out vec2 vOff;             // offset from the centre in star radii
 void main() {
   vOff = aPos * ${QUAD_RADII.toFixed(1)};
-  vec2 px = uCenter + vOff * uRadiusPx;
+  // Elongate: the quad (and so the disc, corona and prominences drawn in it) is F times longer along the axis and
+  // F^-0.35 as wide across it (about the same area). The fragment shader still sees the round-star offset vOff.
+  vec2 axis = uStretch.xy;
+  vec2 local = vec2(vOff.x * uStretch.z, vOff.y * pow(uStretch.z, -0.35));
+  vec2 px = uCenter + (axis * local.x + vec2(-axis.y, axis.x) * local.y) * uRadiusPx;
   gl_Position = vec4(px / uRes * 2.0 - 1.0, 0.0, 1.0);
 }`
 
@@ -39,6 +44,11 @@ export interface StarDrawParams {
    * r + soft/2, linear in between (soft is in px; use >= 1 for an anti-aliased edge). Absent: no masking.
    */
   mask?: { cx: number; cy: number; r: number; soft: number }
+  /**
+   * Optional tidal stretch: `angle` is the direction of the long axis on screen (radians, y up), `factor` (1..4) how many
+   * times longer than round it becomes (it is squashed across by 1/sqrt(factor)). Absent or 1: a round star.
+   */
+  stretch?: { angle: number; factor: number }
 }
 
 export class StarLayer {
@@ -92,7 +102,7 @@ export class StarLayer {
       return false
     }
     this.program = prog
-    for (const n of ['uRes', 'uCenter', 'uRadiusPx', 'uTime', 'uIntensity', 'uMask', 'uMaskOn'])
+    for (const n of ['uRes', 'uCenter', 'uRadiusPx', 'uTime', 'uIntensity', 'uMask', 'uMaskOn', 'uStretch'])
       this.u[n] = gl.getUniformLocation(prog, n)
 
     // Build the VAO + vertex buffer, then restore whatever was bound before.
@@ -134,6 +144,9 @@ export class StarLayer {
     gl.uniform1f(this.u.uTime, p.time)
     gl.uniform1f(this.u.uIntensity, p.intensity)
     gl.uniform1f(this.u.uMaskOn, p.mask ? 1 : 0)
+    const st = p.stretch
+    const F = st ? Math.min(4, Math.max(1, st.factor)) : 1
+    gl.uniform3f(this.u.uStretch, st ? Math.cos(st.angle) : 1, st ? Math.sin(st.angle) : 0, F)
     if (p.mask) gl.uniform4f(this.u.uMask, p.mask.cx, p.mask.cy, p.mask.r, p.mask.soft)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA) // premultiplied alpha-over

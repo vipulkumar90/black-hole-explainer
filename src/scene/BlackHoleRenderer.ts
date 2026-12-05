@@ -23,7 +23,14 @@ import { holeHalo, projectStar, STAR_RADIUS } from './starPlacement'
 import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
 import { STAR_STILLS, diskGainFromFlare, starBodyOpacity, stepFlare, stillDiskGain, type StarPhase } from './starFeed'
 import { bentProject } from './tde/bendTable'
-import { ParticleLayer, buildInstances, shadowRadiusPx, stretchOf, type BuildOptions } from './tde/ParticleLayer'
+import {
+  ParticleLayer,
+  buildInstances,
+  shadowRadiusPx,
+  stretchAxis,
+  stretchOf,
+  type BuildOptions,
+} from './tde/ParticleLayer'
 import { TdeController, type TdeFrame } from './tde/tdeController'
 import { computeView, type View } from './view'
 
@@ -379,7 +386,7 @@ export class BlackHoleRenderer {
 
   /**
    * Called with the current phase while the star effect runs, and with null when it ends. `finished` is true when it
-   * ran to the end, false when it was cut short (Stop, or the scene going off screen).
+   * ran to the end, false when it was cut short (Stop). Going off screen or hiding the tab pauses the run instead; it resumes on return.
    */
   setStarListener(cb: ((phase: StarPhase | null, finished: boolean) => void) | null) {
     this.starListener = cb
@@ -393,12 +400,19 @@ export class BlackHoleRenderer {
     if (this.opts.reducedMotion) {
       this.stillIdx++
       if (this.stillIdx >= STAR_STILLS.length) return this.stopStar(true)
-      this.tde ??= new TdeController()
-      this.showFrame(this.tde.stillAt(STAR_STILLS[this.stillIdx]), true)
-      this.requestDraw()
+      const ctl = (this.tde ??= new TdeController())
+      const idx = this.stillIdx
+      this.setStarPhase('approach') // the button and caption react at once; the picture follows when the still is ready
+      // computed off the main thread (a still can take up to a second on a phone); ignore it if the user moved on
+      void ctl.stillAtAsync(STAR_STILLS[idx]).then((f) => {
+        if (this.tde !== ctl || this.stillIdx !== idx) return
+        this.showFrame(f, true)
+        this.requestDraw()
+      })
       return
     }
-    this.tde?.dispose()
+    this.tde?.dispose() // a restart: the previous controller (and its worker) goes first
+    this.frame = null // and its picture, at once
     this.tde = new TdeController()
     this.tde.start()
     this.tdeLive = true
@@ -408,6 +422,7 @@ export class BlackHoleRenderer {
     this.lastT = 0
     this.diskGain = 1
     this.touch()
+    this.setStarPhase('approach') // at once, so the button and caption react before the first frame arrives
     if (!this.running) this.requestDraw() // paused: nothing advances, but show something
   }
 
@@ -452,12 +467,13 @@ export class BlackHoleRenderer {
   play() {
     if (this.opts.reducedMotion || this.running) return
     this.running = true
+    this.tdeLast = 0 // a paused run resumes without a jump (the first frame back has dt = 0)
     this.lastDraw = 0
     if (!this.lost) this.raf = requestAnimationFrame(this.tick)
   }
 
   pause() {
-    if (this.tdeLive) this.stopStar() // cut short: nothing advances while paused
+    // A run is paused with the loop, not cut short: its clock only advances in tick(), and play() restarts the dt.
     this.running = false
     cancelAnimationFrame(this.raf)
     this.accumOn = false // single still frames from here on, until the loop runs again
@@ -681,23 +697,31 @@ export class BlackHoleRenderer {
         console.warn('[black hole] particle layer unavailable', e)
       }
     }
+    // The star's disc goes first, so the gas is drawn over it. The tides pull it long: the disc is stretched along the
+    // gas's long axis by the gas's elongation, and fades out once it is mostly a stream (see STRETCH_FADE_*).
+    const stretch = stretchOf(f, f.centre, STAR_RADIUS)
+    const body = starBodyOpacity(f.bound) * (1 - smoothstep(STRETCH_FADE_FROM, STRETCH_FADE_TO, stretch))
+    if (body > 0.01) {
+      const c = f.centre
+      const ax = stretchAxis(f, c, STAR_RADIUS)
+      const p0 = projectStar(this.orbit, v, c as [number, number, number], 1, this.cssH)
+      const p1 = projectStar(this.orbit, v, [c[0] + 2 * ax[0], c[1] + 2 * ax[1], c[2] + 2 * ax[2]], 1, this.cssH)
+      const angle = p0 && p1 ? Math.atan2(p1.cy - p0.cy, p1.cx - p0.cx) : 0
+      const factor = stretch > 1.15 ? Math.min(2.5, stretch) : 1
+      this.drawStarBody(t, w, h, jx, jy, c, body, { angle, factor })
+    }
     if (this.particles) {
       const count = buildInstances(f, o, this.particles.data)
       const rad = shadowRadiusPx(o)
       this.particles.draw(count, w, h, { cx: holeX, cy: holeY, r: rad, soft: Math.max(2, 0.35 * rad) }, 1, t)
     }
-    // The disc is round, but the star is not once the tides have pulled it long: fade the disc out as the gas stretches
-    // (1.3x elongation starts it, 2x it is gone), so a stretched star reads as gas, not as a perfect sphere.
-    const stretch = stretchOf(f, f.centre, STAR_RADIUS)
-    const body = starBodyOpacity(f.bound) * (1 - smoothstep(STRETCH_FADE_FROM, STRETCH_FADE_TO, stretch))
-    if (body > 0.01) this.drawStarBody(t, w, h, jx, jy, f.centre, body)
   }
 
   /**
    * The star's disc (the Phase 10 look, radius STAR_RADIUS) at `centre`, as seen through the light-bending table so it
    * sits where its own gas does. `opacity` 0..1 is the cross-fade. If it is farther away than the hole, a soft circular
-   * mask (1.5x the shadow radius, so it also covers the lensed disk image) fades it out where the hole is. The disc stays
-   * circular (StarLayer has no squash): the stretching is carried by the gas. A fade is done through StarLayer's mask,
+   * mask (1.5x the shadow radius, so it also covers the lensed disk image) fades it out where the hole is. The disc is
+   * stretched along `stretch.angle` by `stretch.factor`. A fade is done through StarLayer's mask,
    * because StarLayer itself only scales brightness (not coverage).
    */
   private drawStarBody(
@@ -708,6 +732,7 @@ export class BlackHoleRenderer {
     jy: number,
     centre: readonly number[],
     opacity: number,
+    stretch: { angle: number; factor: number },
   ) {
     const v = this.view
     if (!v) return
@@ -730,8 +755,22 @@ export class BlackHoleRenderer {
     const cx = (bent ? bent.x : d.cx) * k + jx
     const cy = (bent ? bent.y : d.cy) * k + jy
     const radiusPx = d.radiusPx * k
-    if (cx < -3 * radiusPx || cx > w + 3 * radiusPx || cy < -3 * radiusPx || cy > h + 3 * radiusPx) return // fully off screen (the glow reaches ~3 radii)
+    const reach = 3 * radiusPx * stretch.factor
+    if (cx < -reach || cx > w + reach || cy < -reach || cy > h + reach) return // fully off screen (the glow reaches ~3 radii)
     let mask: { cx: number; cy: number; r: number; soft: number } | undefined
+    if (d.depth <= this.orbit.dist) {
+      // In front of the hole and over its shadow: dim the disc a little so it does not blot the hole out.
+      const sh = shadowRadiusPx({
+        orbit: this.orbit,
+        view: v,
+        cssH: this.cssH,
+        k,
+        gravity: this.gravity,
+      } as BuildOptions)
+      const hx = v.cx * k + jx
+      const hy = (this.cssH - v.cy) * k + jy
+      if (Math.hypot(cx - hx, cy - hy) < radiusPx + sh) opacity *= 0.72
+    }
     if (d.depth > this.orbit.dist) {
       // Behind the hole: the hole's mask (a partly faded star is simply drawn at full strength if it is over half there)
       const halo = holeHalo(this.orbit, v, this.cssH, this.gravity) * k
@@ -743,7 +782,7 @@ export class BlackHoleRenderer {
       const soft = 1e6
       mask = { cx, cy, r: (0.5 - opacity) * soft, soft }
     }
-    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: 1, mask })
+    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: 1, mask, stretch })
   }
 
   private tick = (now: number) => {
@@ -826,8 +865,8 @@ export class BlackHoleRenderer {
 }
 
 /** The star disc starts fading at this elongation of its gas and is gone at the second one (tuned on the stills). */
-const STRETCH_FADE_FROM = 1.9
-const STRETCH_FADE_TO = 3.4
+const STRETCH_FADE_FROM = 3
+const STRETCH_FADE_TO = 5
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))

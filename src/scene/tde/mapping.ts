@@ -18,9 +18,10 @@
 export const DEG = Math.PI / 180
 
 /** Where the star starts, as atan2(z, x) of the scene position: behind the hole (z < 0) and to the left (x < 0). */
-export const START_PHI = -128 * DEG
-/** Tilt of the orbit plane against the disk plane [rad]. */
-export const TILT = 10 * DEG
+export const START_PHI = -130 * DEG
+/** Tilt of the orbit plane against the disk plane [rad]. 42 degrees lifts the start (behind the hole) up and drops periapsis (in front)
+ * below the hole, which keeps the star clear of the shadow and inside the frame at the default camera (see mapping.test.ts). */
+export const TILT = 42 * DEG
 
 export type Mapping = { yaw: number; tilt: number }
 

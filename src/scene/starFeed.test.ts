@@ -27,10 +27,10 @@ describe('starBodyOpacity', () => {
 })
 
 describe('disk flare', () => {
-  it('is 1 with nothing eaten and never above 2.5', () => {
+  it('is 1 with nothing eaten and never above 1.6', () => {
     expect(diskGainFromFlare(0)).toBe(1)
-    expect(diskGainFromFlare(1e6)).toBeLessThanOrEqual(2.5)
-    expect(diskGainFromFlare(1e6)).toBeGreaterThan(2.49)
+    expect(diskGainFromFlare(1e6)).toBeLessThanOrEqual(1.6)
+    expect(diskGainFromFlare(1e6)).toBeGreaterThan(1.59)
   })
   it('rises as mass falls in, then decays once it stops', () => {
     let e = 0
@@ -39,7 +39,7 @@ describe('disk flare', () => {
       e = stepFlare(e, 0.004, 0.05) // 0.4% of the star per tick, 5 s of infall
       peak = Math.max(peak, diskGainFromFlare(e))
     }
-    expect(peak).toBeGreaterThan(1.5)
+    expect(peak).toBeGreaterThan(1.3)
     for (let i = 0; i < 400; i++) e = stepFlare(e, 0, 0.05) // nothing more falls in: 20 s
     expect(diskGainFromFlare(e)).toBeLessThan(1.05)
   })

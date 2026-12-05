@@ -126,7 +126,16 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   const btn = p.locator('.sandbox__star-btn')
   check('star: button says "Feed it a star"', (await btn.textContent()) === 'Feed it a star')
   await btn.click()
-  await p.waitForTimeout(800)
+  // the button flips to Stop and a caption appears at once; wait for it (a fixed pause is too short on slow software GL)
+  await p
+    .waitForFunction(
+      () =>
+        document.querySelector('.sandbox__star-btn')?.textContent === 'Stop' &&
+        (document.querySelector('.sandbox__star-note')?.textContent ?? '').length > 5,
+      undefined,
+      { timeout: 60000 },
+    )
+    .catch(() => {})
   check(
     'star: while running the button says Stop and a caption shows',
     (await btn.textContent()) === 'Stop' && (await text(p, '.sandbox__star-note')).length > 5,
@@ -150,7 +159,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
     .waitForFunction(
       () => /horizon radii/.test(document.querySelector('.sandbox__star-note')?.textContent ?? ''),
       null,
-      { timeout: 45000 },
+      { timeout: 300000 }, // the show is 25 s of show time; software GL draws it at well under 1 fps
     )
     .catch(() => {})
   const note = await text(p, '.sandbox__star-note')
