@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ORBIT } from './camera'
-import { holeMask, overlapsMask, projectStar, shadowImpact, STAR_POS, STAR_RADIUS } from './starPlacement'
+import { holeHalo, projectStar, shadowImpact, STAR_POS, STAR_RADIUS } from './starPlacement'
 import { computeView } from './view'
 
 const W = 1200
@@ -64,7 +64,7 @@ describe('projectStar', () => {
 describe('default star placement', () => {
   it('is 1.5x the shadow radius, ~16 r_s from the hole', () => {
     expect(STAR_RADIUS / shadowImpact(1)).toBeCloseTo(1.5, 6)
-    expect(Math.hypot(...STAR_POS)).toBeGreaterThan(13)
+    expect(Math.hypot(...STAR_POS)).toBeGreaterThan(9)
     expect(Math.hypot(...STAR_POS)).toBeLessThan(18)
   })
 
@@ -72,8 +72,8 @@ describe('default star placement', () => {
     const d = projectStar(DEFAULT_ORBIT, view, STAR_POS, STAR_RADIUS, H)!
     expect(d.cx).toBeLessThan(view.cx)
     expect(d.cy).toBeGreaterThan(H - view.cy)
-    const m = holeMask(DEFAULT_ORBIT, view, H, 1)
-    expect(overlapsMask(d.cx - view.cx, d.cy - (H - view.cy), d.radiusPx, m)).toBe(false)
+    const gap = Math.hypot(d.cx - view.cx, d.cy - (H - view.cy)) - d.radiusPx
+    expect(gap).toBeGreaterThan(holeHalo(DEFAULT_ORBIT, view, H, 1)) // clear of the whole hole mask
     // and the apparent size is about 1.5x the shadow
     const shadowPx = (shadowImpact(1) / Math.sqrt(26 * 26 - shadowImpact(1) ** 2)) * ((0.5 * H) / view.tanHalf)
     expect(d.radiusPx / shadowPx).toBeGreaterThan(1.25)
@@ -81,22 +81,27 @@ describe('default star placement', () => {
   })
 })
 
-describe('holeMask', () => {
-  it('covers more than the shadow disc and shrinks vertically as the camera drops to the disk plane', () => {
-    const flat = holeMask({ az: 0, el: 0, dist: 26 }, view, H, 1)
-    const top = holeMask({ az: 0, el: 1.2, dist: 26 }, view, H, 1)
-    const shadowPx = (shadowImpact(1) / Math.sqrt(26 * 26 - shadowImpact(1) ** 2)) * ((0.5 * H) / view.tanHalf)
-    expect(flat.halo).toBeGreaterThan(shadowPx)
-    expect(flat.ay).toBeLessThan(top.ay)
-    expect(flat.ay).toBeGreaterThan(0)
-    expect(flat.ax).toBeGreaterThan(flat.ay)
+describe('default view layout', () => {
+  it.each([
+    [1040, 843], // 1440 wide desktop: canvas beside the side panel
+    [768, 600],
+    [375, 600],
+  ])('keeps the star clear of the top-left title at %ix%i', (w, h) => {
+    const v = computeView(w, h, 'sandbox')
+    const d = projectStar(DEFAULT_ORBIT, v, STAR_POS, STAR_RADIUS, h)!
+    const left = d.cx - d.radiusPx
+    const top = h - d.cy - d.radiusPx
+    // The title sits in the top-left ~170 x 80 px; the star must not overlap that box (or poke out above the canvas).
+    expect(top > 80 || left > 170).toBe(true)
+    expect(top).toBeGreaterThan(-10)
   })
+})
 
-  it('overlapsMask is a conservative bounding test', () => {
-    const m = { halo: 50, ax: 100, ay: 20 }
-    expect(overlapsMask(0, 0, 5, m)).toBe(true)
-    expect(overlapsMask(80, 0, 5, m)).toBe(true) // on the disk ellipse
-    expect(overlapsMask(300, 0, 50, m)).toBe(false)
-    expect(overlapsMask(0, 120, 50, m)).toBe(false)
+describe('holeHalo', () => {
+  it('is wider than the shadow disc and shrinks as the camera moves away', () => {
+    const shadowPx = (shadowImpact(1) / Math.sqrt(26 * 26 - shadowImpact(1) ** 2)) * ((0.5 * H) / view.tanHalf)
+    const near = holeHalo({ az: 0, el: 0, dist: 26 }, view, H, 1)
+    expect(near).toBeGreaterThan(1.3 * shadowPx)
+    expect(holeHalo({ az: 0, el: 0, dist: 50 }, view, H, 1)).toBeLessThan(near)
   })
 })

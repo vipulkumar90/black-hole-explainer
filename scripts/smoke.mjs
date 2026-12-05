@@ -131,8 +131,15 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
     'star: while running the button says Stop and a caption shows',
     (await btn.textContent()) === 'Stop' && (await text(p, '.sandbox__star-note')).length > 5,
   )
-  await btn.click() // Stop
-  await p.waitForTimeout(300)
+  // Stop from inside the page: Playwright's own click waits for a slow software-GL page to settle, long enough for the
+  // ~17 s effect to finish by itself, which would show the result text instead of an empty caption
+  await btn.evaluate((el) => el.click())
+  // wait for the caption to clear (a fixed pause is too short on a slow software-GL page)
+  await p
+    .waitForFunction(() => (document.querySelector('.sandbox__star-note')?.textContent ?? '') === '', undefined, {
+      timeout: 60000,
+    })
+    .catch(() => {})
   check(
     'star: Stop clears the caption (no result text for a run that was cut short)',
     (await text(p, '.sandbox__star-note')) === '' && (await btn.textContent()) === 'Feed it a star',

@@ -33,6 +33,12 @@ export interface StarDrawParams {
   height: number
   /** Brightness multiplier, 1 = default. */
   intensity: number
+  /**
+   * Optional soft circular hole, in framebuffer pixels (origin bottom-left, like cx/cy). The star is multiplied by
+   * clamp((distance(pixel, (cx,cy)) - r) / soft + 0.5, 0, 1): fully hidden inside r - soft/2, fully visible beyond
+   * r + soft/2, linear in between (soft is in px; use >= 1 for an anti-aliased edge). Absent: no masking.
+   */
+  mask?: { cx: number; cy: number; r: number; soft: number }
 }
 
 export class StarLayer {
@@ -86,7 +92,8 @@ export class StarLayer {
       return false
     }
     this.program = prog
-    for (const n of ['uRes', 'uCenter', 'uRadiusPx', 'uTime', 'uIntensity']) this.u[n] = gl.getUniformLocation(prog, n)
+    for (const n of ['uRes', 'uCenter', 'uRadiusPx', 'uTime', 'uIntensity', 'uMask', 'uMaskOn'])
+      this.u[n] = gl.getUniformLocation(prog, n)
 
     // Build the VAO + vertex buffer, then restore whatever was bound before.
     const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null
@@ -106,9 +113,10 @@ export class StarLayer {
   draw(p: StarDrawParams): void {
     const gl = this.gl
     if (!this.ok || !this.program || !(p.radiusPx > 0) || !(p.width > 0) || !(p.height > 0)) return
-    if (gl.isContextLost()) return
+    if (gl.isContextLost()) return // nothing has been touched yet, so there is nothing to restore
 
-    // Remember the state we change.
+    // Remember the state we change (one read each per draw). Stencil, scissor and stencil func are never
+    // touched here, so the caller's values (and an enabled stencil test) apply and stay exactly as found.
     const prevProg = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null
     const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null
     const blendOn = gl.isEnabled(gl.BLEND)
@@ -125,6 +133,8 @@ export class StarLayer {
     gl.uniform1f(this.u.uRadiusPx, p.radiusPx)
     gl.uniform1f(this.u.uTime, p.time)
     gl.uniform1f(this.u.uIntensity, p.intensity)
+    gl.uniform1f(this.u.uMaskOn, p.mask ? 1 : 0)
+    if (p.mask) gl.uniform4f(this.u.uMask, p.mask.cx, p.mask.cy, p.mask.r, p.mask.soft)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA) // premultiplied alpha-over
     gl.disable(gl.DEPTH_TEST)

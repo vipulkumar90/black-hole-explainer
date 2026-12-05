@@ -9,6 +9,8 @@ out vec4 outColor;     // premultiplied alpha
 uniform float uTime;       // seconds
 uniform float uRadiusPx;   // star radius in pixels (scales the detail)
 uniform float uIntensity;  // brightness multiplier
+uniform vec4 uMask;        // optional hole: (cx, cy, radius, softness) in framebuffer px
+uniform float uMaskOn;     // 1 = apply uMask
 
 // ---- hash / noise (deterministic; no hidden randomness) ----
 float hash13(vec3 p) {
@@ -93,15 +95,23 @@ float surface(vec3 p, float t) {
   float b = 0.60 + 0.14 * (mot - 0.5);
 
   // dense granulation (cell size ~1/60 of the diameter): bright cells, thin dark lanes, cells fade in and out
-  float fG = 30.0;
-  vec3 w = worley(q * fG, t);
+  // cell frequency follows the on-screen size: cells stay >= ~3.5 px (30 per radius at most);
+  // when that would mean fewer than ~6-12 cells per radius, they fade to the smooth mottled mean
+  float fG = min(30.0, uRadiusPx / 3.5);
+  float gAmp = smoothstep(6.0, 12.0, fG);
+  vec3 w = vec3(0.5, 1.0, 0.5);  // neutral cell when the fine scale is below the pixel limit
+  if (gAmp > 0.001) w = worley(q * fG, t);
   float lane = 1.0 - smoothstep(0.0, 0.32, w.y); // soft dark lanes
   float life = 0.5 + 0.5 * sin(t * (0.35 + 0.5 * w.z) + 40.0 * w.z); // each cell brightens/fades
   float cell = (0.55 - w.x) * 0.45 + (w.z - 0.5) * 0.14 + (life - 0.5) * 0.12;
-  b += detail(fG) * (cell - 0.13 * lane);
+  b += gAmp * (cell - 0.13 * lane);
   // larger cells (supergranule-ish) at lower contrast
-  vec3 w2 = worley(q * 11.0 + 3.0, t * 0.5);
-  b += detail(11.0) * (0.10 * (w2.z - 0.5) - 0.05 * (1.0 - smoothstep(0.0, 0.2, w2.y)));
+  float f2 = min(11.0, fG * 0.37);
+  float g2Amp = smoothstep(3.0, 6.0, f2) * detail(f2);
+  if (g2Amp > 0.001) {
+    vec3 w2 = worley(q * f2 + 3.0, t * 0.5);
+    b += g2Amp * (0.10 * (w2.z - 0.5) - 0.05 * (1.0 - smoothstep(0.0, 0.2, w2.y)));
+  }
 
   // sunspots: dark umbra inside a lighter penumbra
   float spot = 0.0;
@@ -133,6 +143,7 @@ void main() {
   float aa = max(fwidth(r), 1e-4);                 // pixel footprint in radii
   float cover = clamp((1.0 - r) / aa + 0.5, 0.0, 1.0); // analytic limb anti-aliasing
   float t = uTime;
+  if (r > 3.1) { outColor = vec4(0.0); return; } // quad corners: nothing here (fwidth already taken)
 
   vec3 disc = vec3(0.0);
   if (cover > 0.0) {
@@ -149,11 +160,18 @@ void main() {
     float L = limb(mu);
     disc = ramp(b * (0.55 + 0.45 * L) * 1.12); // darker limb mostly shifts colour toward red
     float rim = smoothstep(0.90, 0.985, r); // thin brighter rim just inside the edge
-    disc *= 1.0 + 0.14 * rim;
+    // limb reddening (SDO look): green/blue fall off toward the rim while red holds, so it stays bright but red
+    float red = smoothstep(0.45, 1.0, r);
+    disc = mix(disc, vec3(disc.r * 1.08, disc.g * 0.52, disc.b * 0.30), 0.8 * red);
+    disc *= 1.0 + 0.10 * rim;
+    disc = mix(disc, vec3(disc.r, disc.g * 0.7, disc.b * 0.5), smoothstep(0.955, 0.995, r)); // thin deep-red rim
   }
 
-  // outside: prominences and corona
-  float ang = atan(vOff.y, vOff.x);
+  // outside: prominences and corona (skipped where the disc is fully opaque)
+  vec3 outer = vec3(0.0);
+  float outerA = 0.0;
+  if (cover < 0.999) {
+  float ang = atan(vOff.y, vOff.x + 1e-6); // +1e-6 keeps atan(0,0) defined at the exact centre
   vec2 dir = vec2(cos(ang), sin(ang));
   float h = r - 1.0; // height above the limb
 
@@ -166,43 +184,58 @@ void main() {
   vec3 corCol = mix(vec3(0.75, 0.07, 0.01), vec3(1.0, 0.38, 0.07), clamp(cor * 1.6, 0.0, 1.0));
   vec3 glow = corCol * cor;
 
-  // prominences: bright arches with both feet on the limb, brightest at the base, plus small flames
+  // prominences: irregular arches (angles off the diagonals, different sizes/heights/brightness), both feet on the limb
   float prom = 0.0;
+  const float PC[4] = float[4](0.28, 1.93, 3.47, 5.12);   // centre angles
+  const float PS[4] = float[4](0.075, 0.16, 0.105, 0.055); // half angular width
+  const float PH[4] = float[4](0.06, 0.17, 0.10, 0.045);   // arch height
+  const float PB[4] = float[4](0.85, 1.25, 0.65, 0.95);    // brightness
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    float c0 = fi * 1.61 + 0.7 + 0.05 * sin(t * 0.07 + fi * 3.0);   // centre angle
-    float span = 0.11 + 0.05 * fract(fi * 0.618);                    // half angular width
-    float hh = (0.08 + 0.10 * fract(fi * 0.37 + 0.2)) * (1.0 + 0.15 * sin(t * 0.25 + fi * 1.7)); // arch height
+    float c0 = PC[i] + 0.06 * sin(t * 0.05 + fi * 3.0);
+    float span = PS[i] * (1.0 + 0.1 * sin(t * 0.11 + fi));
+    float hh = PH[i] * (1.0 + 0.2 * sin(t * 0.17 + fi * 1.7));
+    float life = smoothstep(-0.35, 0.35, sin(t * 0.045 * (1.0 + 0.4 * fi) + fi * 2.3)); // slowly rises and fades
     float da = ang - c0; da = da - 6.2831853 * floor(da / 6.2831853 + 0.5);
     float s = da / (2.0 * span) + 0.5;                              // 0..1 between the two feet
     float sc = clamp(s, 0.0, 1.0);
-    float arch = hh * sin(3.14159265 * sc);
+    float skew = 0.85 + 0.3 * sc * (1.0 - fract(fi * 0.5));         // lopsided arch
+    float arch = hh * skew * sin(3.14159265 * sc);
     float inside = smoothstep(-0.05, 0.02, s) * (1.0 - smoothstep(0.98, 1.05, s));
     float base = exp(-h * 14.0);                                     // brighter near the limb
-    float wdt = 0.03 + 0.05 * hh + 0.02 * (1.0 - sin(3.14159265 * sc)); // feet are thick: they stay attached
+    float wdt = 0.02 + 0.05 * hh + 0.02 * (1.0 - sin(3.14159265 * sc));
     float d = h - arch;
     float line = exp(-(d * d) / (wdt * wdt)) * inside;
     float strand = 0.65 + 0.7 * vn(vec3(s * 8.0 + fi * 5.0, h * 45.0, t * 0.3));
     float pulse = 0.85 + 0.15 * sin(t * 0.4 + fi * 2.0);
-    prom += line * strand * pulse * (0.8 + 1.8 * base);
-    // soft plasma filling under the arch, fading outward
+    prom += PB[i] * life * line * strand * pulse * (0.8 + 1.8 * base);
     float under = (1.0 - smoothstep(0.0, arch + 1e-3, h)) * inside * step(0.0, h);
-    prom += 0.35 * under * base * strand;
+    prom += PB[i] * life * 0.35 * under * base * strand;            // plasma haze under the arch
   }
   // small spicule flames along the edge
   float sp = vn(vec3(ang * 26.0, 1.0, t * 0.35));
-  float fh = 0.008 + 0.022 * sp * sp;
-  prom += 0.6 * smoothstep(0.45, 0.62, sp) * (1.0 - smoothstep(0.0, fh, h)) * step(0.0, h) * (0.6 + 0.4 * vn(vec3(ang * 90.0, h * 40.0, t * 0.6)));
+  // two small wisp clusters where the flames are taller and denser
+  float w1 = ang - (0.95 + 0.1 * sin(t * 0.08)); w1 -= 6.2831853 * floor(w1 / 6.2831853 + 0.5);
+  float w2 = ang - (4.35 + 0.1 * sin(t * 0.06 + 1.0)); w2 -= 6.2831853 * floor(w2 / 6.2831853 + 0.5);
+  float wisp = exp(-w1 * w1 / 0.02) + 0.8 * exp(-w2 * w2 / 0.035);
+  float fh = (0.008 + 0.022 * sp * sp) * (1.0 + 2.2 * wisp);
+  prom += 0.6 * smoothstep(0.45 - 0.12 * wisp, 0.62 - 0.12 * wisp, sp) * (1.0 - smoothstep(0.0, fh, h)) * step(0.0, h) * (0.6 + 0.4 * vn(vec3(ang * 90.0, h * 40.0, t * 0.6)));
   prom = clamp(prom, 0.0, 1.6) * (1.0 - smoothstep(0.0, 0.01, -h)); // only outside the disc
   vec3 promCol = mix(vec3(1.0, 0.30, 0.05), vec3(1.0, 0.62, 0.22), clamp(prom * 0.7, 0.0, 1.0)) * prom;
 
-  vec3 outer = (glow + promCol * 0.9) * uIntensity;
-  float outerA = clamp(dot(glow, vec3(0.6, 0.3, 0.1)) * 0.9 + prom * 0.5, 0.0, 1.0); // glow is mostly additive
+  outer = (glow + promCol * 0.9) * uIntensity;
+  outerA = clamp(dot(glow, vec3(0.6, 0.3, 0.1)) * 0.9 + prom * 0.5, 0.0, 1.0); // glow is mostly additive
   outerA *= (1.0 - smoothstep(2.3, 3.1, r));
+
+  }
 
   // composite: disc over (corona + prominences); premultiplied
   vec3 rgb = disc * uIntensity * cover + outer * (1.0 - cover);
   float alpha = cover + (1.0 - cover) * outerA;
+  if (uMaskOn > 0.5) { // soft circular hole (e.g. the black hole's shadow): fades the star out, anti-aliased
+    float m = clamp((length(gl_FragCoord.xy - uMask.xy) - uMask.z) / max(uMask.w, 1e-3) + 0.5, 0.0, 1.0);
+    rgb *= m; alpha *= m;
+  }
   // dither to avoid banding in the smooth glow
   float dn = hash13(vec3(gl_FragCoord.xy, fract(t * 7.0) * 10.0)) - 0.5;
   rgb += dn * (1.5 / 255.0) * alpha;

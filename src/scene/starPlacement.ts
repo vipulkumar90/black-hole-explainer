@@ -26,11 +26,9 @@ export const STAR_RADIUS = STAR_RADIUS_IN_SHADOWS * SHADOW_B
  * hole, slightly above the disk plane, behind and to the left of the hole, so at the default camera (az 0, el 0.13,
  * dist 26) it sits at the upper left and touches neither the shadow nor the disk. Tune these three numbers to move it.
  */
-export const STAR_POS: Readonly<[number, number, number]> = [-10.5, 8, -4]
-/** Disk outer radius (r_s), same as DISK_OUT in the shader. */
-export const DISK_OUT = 13
+export const STAR_POS: Readonly<[number, number, number]> = [-5.5, 7.5, -4]
 /** The hole hides the star over a disc this many times the shadow radius (the lensed disk arches over and under the shadow). */
-export const MASK_HALO = 2
+export const MASK_HALO = 1.5
 
 /** The shader's shadowB(): shadow edge radius for a gravity strength g (0..1). */
 export function shadowImpact(g: number): number {
@@ -89,30 +87,12 @@ export function projectStar(
   }
 }
 
-/** Where the hole and disk hide a star behind them, in CSS px around the hole centre. */
-export type HoleMask = {
-  /** radius of the circle around the shadow and the lensed disk image */
-  halo: number
-  /** half axes of the ellipse of the disk itself (ax horizontal, ay vertical) */
-  ax: number
-  ay: number
-}
-
 /**
- * The region where the hole and disk hide a star that lies behind them: the union of a circle (the shadow plus the
- * lensed disk image that arches over and under it) and a thin ellipse for the disk (outer edge 13 r_s, foreshortened by
- * sin(elevation), with a little thickness for its glow). Close to the hole, where the camera is inside the disk's outer
- * radius, the ellipse grows large: the star is then simply hidden while it is behind you.
+ * Radius (CSS px) of the circle around the hole centre inside which a star that lies behind the hole is hidden: the
+ * shadow times MASK_HALO, so it also covers the lensed disk image that arches over and under the shadow.
  */
-export function holeMask(orbit: Orbit, view: View, cssH: number, gravity: number): HoleMask {
+export function holeHalo(orbit: Orbit, view: View, cssH: number, gravity: number): number {
   const unit = (0.5 * cssH) / view.tanHalf // CSS px per unit of tan(angle)
-  const tanOf = (b: number) => b / Math.sqrt(Math.max(orbit.dist * orbit.dist - b * b, 16)) // angle of a size b at the hole
-  const halo = tanOf(MASK_HALO * shadowImpact(gravity)) * unit
-  const diskA = tanOf(DISK_OUT) * unit
-  return { halo, ax: diskA, ay: diskA * (Math.abs(Math.sin(orbit.el)) + 0.04) }
-}
-
-/** True when the star disc (centre dx, dy from the hole centre, radius r) can touch the mask (conservative bounding test). */
-export function overlapsMask(dx: number, dy: number, r: number, m: HoleMask): boolean {
-  return Math.hypot(dx, dy) < m.halo + r || (Math.abs(dx) < m.ax + r && Math.abs(dy) < m.ay + r)
+  const b = MASK_HALO * shadowImpact(gravity)
+  return (b / Math.sqrt(Math.max(orbit.dist * orbit.dist - b * b, 16))) * unit
 }
