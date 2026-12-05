@@ -1,7 +1,6 @@
 /** Tests for the show clock: monotonic, continuous (also in its slope), and long enough for the physics. */
 
 import { describe, expect, it } from 'vitest'
-import { GM } from '../../physics/tdeSim'
 import { fadeAt, FADE_START, RATE_KNOTS, SHOW_DURATION, simRateAt, simTimeAt, TOTAL_SIM_TIME } from './schedule'
 
 describe('show clock', () => {
@@ -22,10 +21,21 @@ describe('show clock', () => {
     }
   })
 
-  it('is hurled in fast, slows through periapsis and the tear (show 5 to 11 s), then speeds up', () => {
-    for (const t of [5, 7, 9, 11]) expect(simRateAt(t)).toBeLessThanOrEqual(11 + 1e-9)
-    expect(simRateAt(3.5)).toBeGreaterThan(1.5 * simRateAt(8))
-    expect(simRateAt(27)).toBeGreaterThan(5 * simRateAt(8))
+  it('is slow motion at each periapsis passage (show 6, 12.5, 17.5, 21.5 s) and faster between them', () => {
+    for (const t of [6, 12.5, 17.5, 21.5]) expect(simRateAt(t)).toBeLessThanOrEqual(20 + 1e-9)
+    for (const t of [9, 15, 19.5]) expect(simRateAt(t)).toBeGreaterThan(3 * simRateAt(6))
+  })
+
+  it('the four periapsis passages land at show 6, 12.5, 17.5 and 21.5 s (sim 238, 560, 799, 987)', () => {
+    const peri: Array<[number, number]> = [
+      [6, 238],
+      [12.5, 560],
+      [17.5, 799],
+      [21.5, 987],
+    ]
+    for (const [t, s] of peri) expect(simTimeAt(t)).toBeCloseTo(s, -1)
+    expect(SHOW_DURATION).toBeGreaterThanOrEqual(28)
+    expect(SHOW_DURATION).toBeLessThanOrEqual(30)
   })
 
   it('the fade is a smoothstep: 0 before FADE_START, 1 at the end, monotonic, zero slope at both ends', () => {
@@ -42,13 +52,7 @@ describe('show clock', () => {
     expect(FADE_START).toBeLessThan(SHOW_DURATION - 3) // a fade window of several seconds
   })
 
-  it('covers periapsis, the first return of the most-bound debris, and disk formation in sim time', () => {
-    // Star: R = 3.9, M/m = 27 -> r_t = 11.7, beta = 1.8 -> periapsis at about sim time 70 (start 18 r_s out; show about 4 s) (measured, tdeShow.test.ts).
-    // Rees: the most-bound debris has energy ~ -GM R / r_t^2, and returns after 2 pi GM (-2 e)^(-3/2).
-    const rt = 3 * 3.9
-    const eMin = (GM * 3.9) / (rt * rt)
-    const firstReturn = 2 * Math.PI * GM * Math.pow(2 * eMin, -1.5)
-    expect(TOTAL_SIM_TIME).toBeGreaterThan(70 + firstReturn)
-    expect(TOTAL_SIM_TIME).toBeGreaterThan(70 + 500) // and the disk has had several orbits to settle
+  it('runs well past the last periapsis (sim 987) so the gas the hole does not swallow can settle', () => {
+    expect(TOTAL_SIM_TIME).toBeGreaterThan(987 + 250)
   })
 })

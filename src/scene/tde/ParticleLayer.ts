@@ -14,7 +14,7 @@
  */
 
 import type { Orbit } from '../camera'
-import { cameraBasis, shadowImpact } from '../starPlacement'
+import { STAR_RADIUS as STAR_R, cameraBasis, shadowImpact } from '../starPlacement'
 import type { View } from '../view'
 import { makeBender } from './bendTable'
 
@@ -37,6 +37,9 @@ export type ParticleFrame = {
   settled?: Float32Array
   /** 0..1, rises toward the end of the show: settled gas melts into the shader's own disk by (1 - settled * fade). */
   fade?: number
+  /** The star's centre, and its radius relative to the start: with them the gas flowing off its hole-facing side is drawn as a funnel. */
+  centre?: readonly number[]
+  starRadiusFraction?: number
 }
 
 export type BuildOptions = {
@@ -62,9 +65,9 @@ const HALO_RS = 0.5
 const MIN_HALO_PX = 3.5
 
 /** Particles farther than this from the hole (r_s) are not drawn; they fade out over the last third. */
-const FAR_CULL = 22
+const FAR_CULL = 30
 const smoothFar = (r: number) => {
-  const t = Math.min(1, Math.max(0, (r - 0.5 * FAR_CULL) / (0.5 * FAR_CULL)))
+  const t = Math.min(1, Math.max(0, (r - 0.75 * FAR_CULL) / (0.25 * FAR_CULL)))
   return t * t * (3 - 2 * t)
 }
 /** Largest halo radius, as a fraction of the render height. */
@@ -101,8 +104,19 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
   const dist = o.orbit.dist
   const pos = frame.pos
   const settled = frame.settled
-  const endFade = 1 - smoothstep(0.7, 1, Math.min(1, Math.max(0, frame.fade ?? 0))) // whatever is left goes with the very end
+  const endFade = 1 - smoothstep(0.5, 0.95, Math.min(1, Math.max(0, frame.fade ?? 0))) // whatever is left goes with the very end
   const meltFade = Math.min(1, Math.max(0, frame.fade ?? 0))
+  // The funnel: gas on the hole-facing side of the star, from its surface out to about 3 star radii, is boosted (denser,
+  // brighter, hotter, softer and longer sprites, aligned with the stream toward the hole).
+  const c = frame.centre
+  const cr = c ? Math.hypot(c[0], c[1], c[2]) : 0
+  const R = Math.max(1.2, STAR_R * (frame.starRadiusFraction ?? 1)) // never thinner than a stream
+  const hx = c && cr > 1 ? -c[0] / cr : 0
+  const hy = c && cr > 1 ? -c[1] / cr : 0
+  const hz = c && cr > 1 ? -c[2] / cr : 0
+  const hsx = hx * right[0] + hy * right[1] + hz * right[2] // the direction to the hole on screen
+  const hsy = hx * up[0] + hy * up[1] + hz * up[2]
+  const hsl = Math.hypot(hsx, hsy)
   let m = 0
   for (let i = 0; i < n; i++) {
     const px = pos[3 * i]
@@ -114,7 +128,16 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
     const fade = horizonFade(r) * (1 - smoothFar(r))
     if (fade <= 0) continue // swallowed or parked at the origin
     if (!bend(px, py, pz, q)) continue
-    const halo = Math.min(MAX_HALO_FRAC * o.height, Math.max(MIN_HALO_PX, HALO_RS * q[3] * o.k)) // a sprite near the camera must not become a screen-sized blob
+    let funnel = 0
+    if (c && cr > 1) {
+      const dx = px - c[0]
+      const dy = py - c[1]
+      const dz = pz - c[2]
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      const toward = d > 1e-6 ? (dx * hx + dy * hy + dz * hz) / d : 0 // 1: straight toward the hole from the star
+      funnel = smoothstep(0.6 * R, 1.1 * R, d) * (1 - smoothstep(2 * R, 3.6 * R, d)) * smoothstep(0, 0.5, toward)
+    }
+    const halo = Math.min(MAX_HALO_FRAC * o.height, Math.max(MIN_HALO_PX, HALO_RS * (1 + 0.9 * funnel) * q[3] * o.k)) // a sprite near the camera must not become a screen-sized blob
     const x = q[0] * o.k + jx
     const y = q[1] * o.k + jy
     if (x < -halo || x > o.width + halo || y < -halo || y > o.height + halo) continue
@@ -135,9 +158,18 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
         elong = 1 + Math.min(3, 6 * Math.sqrt(0.5 / Math.max(r - 1, 0.3)))
       }
     }
+    if (funnel > 0.02 && hsl > 1e-6) {
+      // the funnel streams toward the hole: streak along it
+      sx += (hsx / hsl - sx) * funnel
+      sy += (hsy / hsl - sy) * funnel
+      const sl = Math.hypot(sx, sy) || 1
+      sx /= sl
+      sy /= sl
+      elong += 1.8 * funnel
+    }
     // Gas falling in (r under about 8 r_s) glows brighter and hotter; far gas is cooler orange.
     const infall = 1 - smoothstep(3, 8, r)
-    const heat = Math.min(0.85, frame.heat[i] * (0.6 + 0.4 * (1 - smoothstep(6, 30, r)))) + 0.4 * infall // white only for the infalling few
+    const heat = Math.min(0.85, frame.heat[i] * (0.6 + 0.4 * (1 - smoothstep(6, 30, r)))) + 0.4 * infall + 0.3 * funnel // white only for the infalling few
     const melt = settled ? 1 - Math.min(1, Math.max(0, settled[i])) * meltFade : 1 // settled in-plane gas melts into the disk
     // gas that swings close to the camera (it would be a screen-sized blur) fades out
     const near = smoothstep(2, 9, q[2])
@@ -147,12 +179,19 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
     out[j + 1] = y
     out[j + 2] = halo
     out[j + 3] = heat * (1 - 0.55 * star) + 0.3 * star // the star's own cool surface orange while bound
-    out[j + 4] = fade * gain * (1 + 1.2 * infall) * melt * near * endFade
+    out[j + 4] =
+      fade *
+      gain *
+      (1 + 1.2 * infall + 2.2 * funnel) *
+      (1 - 0.7 * smoothstep(12, 26, r) * (1 - funnel)) *
+      melt *
+      near *
+      endFade
     out[j + 5] = q[2] > dist ? 1 : 0 // farther than the hole: the shadow can hide it
     out[j + 6] = sx
     out[j + 7] = sy
     out[j + 8] = elong
-    out[j + 9] = infall > 0.25 || heat > 0.7 ? 1 : i % 16 === 0 ? 0.5 : 0 // hot or infalling gas, and a few others, sparkle
+    out[j + 9] = infall > 0.25 ? 1 : i % 40 === 0 ? 0.5 : 0 // hot or infalling gas, and a few others, sparkle
     m++
   }
   return m
@@ -248,7 +287,7 @@ export function shadowRadiusPx(o: BuildOptions): number {
 /** Gas density is splatted at this fraction of the render size (one cheap instanced draw), then resolved to colour at full size. */
 const DENSITY_SCALE = 0.5
 /** Radius of a particle's density Gaussian, in units of its sprite radius (about 1.5 to 3 particle spacings on screen). */
-const SPLAT_RADIUS = 1.4
+const SPLAT_RADIUS = 1.6
 
 const VERT = `#version 300 es
 layout(location = 0) in vec2 aCorner;   // quad corner -1..1
@@ -331,7 +370,7 @@ out vec4 outColor;
 void main() {
   float d2 = dot(vQ, vQ);
   if (d2 >= 1.0) discard;
-  float g = exp(-d2 * 4.0) * (1.0 - smoothstep(0.7, 1.0, d2)) * vAlpha * uDensScale * 0.09;
+  float g = exp(-d2 * 4.0) * (1.0 - smoothstep(0.7, 1.0, d2)) * vAlpha * uDensScale * 0.12;
   if (vBehind > 0.5) {
     g *= clamp((length(gl_FragCoord.xy - uMask.xy) - uMask.z) / max(uMask.w, 1e-3) + 0.5, 0.0, 1.0);
   }

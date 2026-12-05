@@ -299,3 +299,115 @@ describe('shellShare (visual over-sampling of the outer layer)', () => {
       ).toBeLessThanOrEqual(3.9 + 1e-6)
   })
 })
+
+describe('the bound eccentric orbit and the funnel (Phase 13)', () => {
+  // The same numbers as the show (tdeShow.ts STAR_PARAMS); the modelled stand-ins are documented in StarParams.
+  const rt = 3.9 * Math.cbrt(1 / 0.3)
+  const p = {
+    massRatio: 0.3,
+    radius: 3.9,
+    beta: rt / 8.5,
+    apoapsis: 20,
+    damping: 0.05,
+    dampingReach: 3,
+    captureRadius: 2,
+    ghostCentre: true,
+    dampBoundOnly: true,
+    dampDebris: true,
+    shellShare: 0.35,
+    release: 0.5,
+    releaseSpeed: 0.12,
+    bindingBoost: 3,
+    compaction: 0.2,
+    orbitDecay: 3e-4,
+    debrisTorque: 5e-3,
+  }
+
+  /** Runs to sim time 1300 and records periapsis passes, the bound share at each, and the release direction of the funnel gas. */
+  function run(seed: number) {
+    const sim = new TdeSim(2000, p, seed)
+    const dt = sim.timeStep()
+    const start = Array.from(sim.ghost)
+    const passes: { time: number; r: number; bound: number }[] = []
+    const angles: number[] = []
+    const was = new Uint8Array(sim.n)
+    const boundTrace: number[] = []
+    let prev = 0
+    while (sim.time < 1300) {
+      sim.step(dt)
+      const g = sim.ghost
+      const vr = g[0] * g[3] + g[1] * g[4] + g[2] * g[5]
+      if (!sim.starSwallowed && prev < 0 && vr >= 0)
+        passes.push({ time: sim.time, r: Math.hypot(g[0], g[1], g[2]), bound: sim.boundFraction })
+      prev = vr
+      boundTrace.push(sim.boundFraction)
+      const rl = Math.hypot(g[0], g[1], g[2]) || 1
+      for (let i = 0; i < sim.n; i++)
+        if (sim.released[i] && !was[i]) {
+          was[i] = 1
+          // angle between the release velocity (relative to the star) and the line from the star to the hole
+          const wx = sim.vel[3 * i] - g[3]
+          const wy = sim.vel[3 * i + 1] - g[4]
+          const wz = sim.vel[3 * i + 2] - g[5]
+          const c = (wx * -g[0] + wy * -g[1] + wz * -g[2]) / (Math.hypot(wx, wy, wz) * rl)
+          angles.push((Math.acos(Math.min(Math.max(c, -1), 1)) * 180) / Math.PI)
+        }
+    }
+    return { sim, start, passes, angles, boundTrace }
+  }
+  const a = run(1)
+
+  it('starts at apoapsis 20 r_s on a bound, prograde orbit with periapsis 8.5 r_s (angular momentum +z)', () => {
+    expect(Math.hypot(a.start[0], a.start[1], a.start[2])).toBeCloseTo(20, 6)
+    const Lz = a.start[0] * a.start[4] - a.start[1] * a.start[3]
+    expect(Lz).toBeGreaterThan(0)
+    expect(orbitalEnergy(20, a.start[3] ** 2 + a.start[4] ** 2 + a.start[5] ** 2)).toBeLessThan(0) // bound
+    expect(a.passes[0].r).toBeGreaterThan(6)
+    expect(a.passes[0].r).toBeLessThan(9) // orbit decay and the PW precession move it a little from 8.5
+  })
+
+  it('at least three (here four) periapsis passages, each one deeper, and the bound share only falls', () => {
+    expect(a.passes.length).toBeGreaterThanOrEqual(3)
+    expect(a.passes.length).toBe(4)
+    for (let k = 1; k < a.passes.length; k++) {
+      expect(a.passes[k].r).toBeLessThan(a.passes[k - 1].r)
+      expect(a.passes[k].bound).toBeLessThan(a.passes[k - 1].bound - 0.03) // mass is lost on every pass
+    }
+    // per pass loss (share of the original star), printed for the report
+    console.info(
+      'bound at the periapsis passes: ' +
+        a.passes.map((q) => `${q.bound.toFixed(2)} (r ${q.r.toFixed(1)}, t ${q.time.toFixed(0)})`).join(', '),
+    )
+    // monotonic apart from sampling noise of the energy test (the show takes the running minimum)
+    let minSoFar = 1
+    for (const b of a.boundTrace) {
+      expect(b).toBeLessThan(minSoFar + 0.05)
+      minSoFar = Math.min(minSoFar, b)
+    }
+  })
+
+  it('the funnel is narrow: the gas leaves toward the hole, within 20 degrees of the line from the star (95%)', () => {
+    expect(a.angles.length).toBeGreaterThan(500) // a large part of the star goes through the funnel
+    const s = [...a.angles].sort((x, y) => x - y)
+    console.info(
+      `funnel release angle: median ${s[Math.floor(0.5 * s.length)].toFixed(1)} deg, 95% ${s[Math.floor(0.95 * s.length)].toFixed(1)} deg, max ${s[s.length - 1].toFixed(1)} deg (${s.length} of ${a.sim.n} particles)`,
+    )
+    expect(s[Math.floor(0.95 * s.length)]).toBeLessThan(20)
+  })
+
+  it('the star is completely gone (no members, no self-gravity) and the hole has swallowed most of the gas', () => {
+    expect(a.sim.boundFraction).toBe(0)
+    expect(a.sim.starSwallowed).toBe(true)
+    const consumed = a.sim.swallowed() / a.sim.n
+    console.info(`swallowed share at sim time 1300: ${consumed.toFixed(3)}`)
+    expect(consumed).toBeGreaterThan(0.85)
+    expect(consumed).toBeLessThan(1)
+  })
+
+  it('is deterministic (same seed, same numbers), and a different seed differs', () => {
+    const b = run(1)
+    expect(Array.from(b.sim.pos.subarray(0, 60))).toEqual(Array.from(a.sim.pos.subarray(0, 60)))
+    expect(b.passes.map((q) => q.time)).toEqual(a.passes.map((q) => q.time))
+    expect(Array.from(run(2).sim.pos.subarray(0, 60))).not.toEqual(Array.from(a.sim.pos.subarray(0, 60)))
+  }, 60000)
+})

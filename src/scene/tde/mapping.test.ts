@@ -72,7 +72,7 @@ describe('the star in the scene', () => {
     expect(n[1]).toBeGreaterThan(Math.cos(3 * DEG) - 1e-9)
   })
 
-  it('starts 18 r_s out, behind and to the right of the hole (z < 0), near the START_PHI azimuth', () => {
+  it('starts at its apoapsis, 20 r_s out, behind and to the right of the hole (z < 0), near the START_PHI azimuth', () => {
     const p = map(Array.from(sim.centre), m)
     expect(Math.hypot(p[0], p[1], p[2])).toBeCloseTo(START_DISTANCE, 0)
     expect(Math.atan2(p[2], p[0])).toBeCloseTo(START_PHI, 1)
@@ -91,13 +91,14 @@ describe('the star in the scene', () => {
   })
 })
 
-describe('the star path on screen at the default camera', () => {
-  // Ghost (star centre) path in the sim frame over the show, sampled at the key frames.
+describe('the star path on screen at the default camera (bound orbit, four passes)', () => {
+  // Ghost (star centre) path in the sim frame over the show, sampled at the key frames, while the star still has mass.
   const show = new TdeShow(300, 1)
-  const rec: { t: number; g: number[]; bound: number }[] = []
+  const rec: { t: number; g: number[]; bound: number; orbit: number }[] = []
   for (let f = show.next(); f; f = show.next())
-    rec.push({ t: f.t, g: Array.from(show.sim.ghost.slice(0, 3)), bound: f.bound })
+    rec.push({ t: f.t, g: Array.from(show.sim.ghost.slice(0, 3)), bound: f.bound, orbit: f.orbitCount })
   const m: Mapping = { yaw: yawForStart(rec[0].g, START_PHI), tilt: TILT }
+  const alive = rec.filter((r) => r.bound >= 0.02)
 
   for (const [w, h] of [
     [1440, 900], // 16:10 desktop
@@ -106,42 +107,51 @@ describe('the star path on screen at the default camera', () => {
     const view = computeView(w, h, 'sandbox')
     // shadow radius on screen: critical impact parameter 2.598 seen from the default distance
     const shadowPx = (SHADOW_B / Math.sqrt(DEFAULT_ORBIT.dist ** 2 - SHADOW_B ** 2)) * ((0.5 * h) / view.tanHalf)
-    const discs = rec.map((r) => {
+    const discs = alive.map((r, i) => {
       const p = [0, 0, 0]
       simToScene(r.g[0], r.g[1], r.g[2], m, p)
-      return { r, z: p[2], d: projectStar(DEFAULT_ORBIT, view, p as [number, number, number], STAR_RADIUS, h)! }
+      const dt = i > 0 ? r.t - alive[i - 1].t : 0
+      return { r, dt, z: p[2], d: projectStar(DEFAULT_ORBIT, view, p as [number, number, number], STAR_RADIUS, h)! }
     })
 
-    it(`${w}x${h}: the star starts on screen and its disc centre stays inside the canvas until 6 s (the pass is over)`, () => {
+    it(`${w}x${h}: the star starts on the right and its disc centre is on screen for at least 95% of the time it exists`, () => {
       expect(discs[0].d.cx).toBeGreaterThan(view.cx) // comes in from the right side
-      for (const { r, d } of discs) {
-        if (r.t > 6) break
+      let inside = 0
+      let total = 0
+      for (const { d, dt } of discs) {
         const margin = 0.3 * d.radiusPx
-        expect(d.cx).toBeGreaterThan(margin)
-        expect(d.cx).toBeLessThan(w - margin)
-        expect(d.cy).toBeGreaterThan(margin)
-        expect(d.cy).toBeLessThan(h - margin)
+        total += dt
+        if (d.cx > margin && d.cx < w - margin && d.cy > margin && d.cy < h - margin) inside += dt
       }
+      expect(inside / total).toBeGreaterThan(0.95)
     })
 
-    it(`${w}x${h}: it never passes in front of the hole and hides the shadow (behind it, occluded, is fine)`, () => {
-      let minRatio = Infinity
-      for (const { r, z, d } of discs) {
-        if (r.bound <= 0.7 || z <= 0) continue // only the front half of the plane (z > 0) can hide the shadow
-        minRatio = Math.min(minRatio, Math.hypot(d.cx - view.cx, d.cy - (h - view.cy)) / (d.radiusPx + shadowPx))
+    it(`${w}x${h}: each front crossing (z > 0, hiding the shadow) is short: no run longer than 1.5 s, 5 s in total (behind the hole is fine)`, () => {
+      let run = 0
+      let maxRun = 0
+      let total = 0
+      for (const { z, d, dt } of discs) {
+        const hides = z > 0 && Math.hypot(d.cx - view.cx, d.cy - (h - view.cy)) < 0.8 * (d.radiusPx + shadowPx)
+        if (hides) {
+          run += dt
+          total += dt
+          maxRun = Math.max(maxRun, run)
+        } else run = 0
       }
-      expect(minRatio).toBeGreaterThanOrEqual(0.8)
+      expect(maxRun).toBeLessThan(1.5)
+      expect(total).toBeLessThan(5)
     })
 
-    it(`${w}x${h}: screen position table (every second of show time, px from the top-left, radius in px)`, () => {
+    it(`${w}x${h}: screen position table (every 2 s of show time up to 22 s, px from the top-left, radius in px)`, () => {
       const table: string[] = []
-      for (let t = 0; t <= 8; t++) {
-        const k = discs.find((x) => x.r.t >= t)!
-        table.push(`${t}s (${Math.round(k.d.cx)}, ${Math.round(h - k.d.cy)}) r${Math.round(k.d.radiusPx)}`)
+      for (let t = 0; t <= 22; t += 2) {
+        const k = discs.find((x) => x.r.t >= t) ?? discs[discs.length - 1] // after the star is gone: its last position
+        table.push(
+          `${t}s (${Math.round(k.d.cx)}, ${Math.round(h - k.d.cy)}) r${Math.round(k.d.radiusPx)} orbit${k.r.orbit}`,
+        )
       }
-      // a sanity net, not a snapshot: eight rows, and the star is always a positive-size disc
-      expect(table).toHaveLength(9)
-      for (const { r, d } of discs) if (r.t <= 9) expect(d?.radiusPx).toBeGreaterThan(0) // on screen (not behind the camera) for 9 s
+      expect(table).toHaveLength(12)
+      for (const { d } of discs) expect(d?.radiusPx).toBeGreaterThan(0) // never behind the camera
       console.info(`${w}x${h}: ${table.join(' | ')}`)
     })
   }

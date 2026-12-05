@@ -701,8 +701,8 @@ export class BlackHoleRenderer {
     // only when almost nothing is left of it.
     const x = f as TdeFrame & { starRadiusFraction?: number }
     const frac = Math.min(1, Math.max(0, x.starRadiusFraction ?? Math.cbrt(f.bound)))
-    const body = smoothstep(0.16, 0.28, frac) // the fraction ends near 0.15, so the disc is gone then
-    if (body > 0.01) this.drawStarBody(t, w, h, jx, jy, f.centre, body, STAR_RADIUS * frac)
+    const body = smoothstep(0, 0.04, frac) // the radius itself shrinks to nothing; this only avoids a speck at the very end
+    if (body > 0.01 && frac > 0.01) this.drawStarBody(t, w, h, jx, jy, f.centre, body, STAR_RADIUS * frac)
     if (this.particles) {
       const count = buildInstances(f, o, this.particles.data)
       const rad = shadowRadiusPx(o)

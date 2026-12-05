@@ -4,17 +4,17 @@
  * The sim runs in units of r_s/c; the whole story is played in SHOW_DURATION seconds of show time. The rate (sim time
  * per show second) is piecewise linear through the knots below, so the sim clock S(t) is continuous and its slope is
  * continuous too (no jerks), and always positive (monotonic). The knots were calibrated once against the sim's own
- * phase times (see tdeShow.test.ts, which checks that each phase starts inside its intended window):
- *  - approach (about 3.5 s): the star is hurled in at a fast, rising rate;
- *  - stretch and tear: the rate dips ("slow motion", show about 5 to 12 s) around periapsis, where everything happens;
- *  - stream and disk: the rate climbs steeply while little changes, so the debris ring visibly settles and spins.
+ * periapsis times (sim 238, 560, 799, 987 for the four passes, see tdeShow.test.ts, which checks them against the show):
+ *  - each periapsis passage (show 6, 12.5, 17.5, 21.5 s) is slow motion (rate 20), where the funnel feeds the hole;
+ *  - between passes (the star out at apoapsis) the rate rises to 55-80 so the orbit does not drag;
+ *  - after the last pass the star is gone and the leftover gas settles into the disk at a gentle rate.
  */
 
 /** Seconds of show time for the whole story. */
-export const SHOW_DURATION = 28
+export const SHOW_DURATION = 30
 
 /** The hand-over to the disk: `fade` ramps 0 -> 1 (smoothstep) from FADE_START to the end of the show. */
-export const FADE_START = 23.5
+export const FADE_START = 25
 
 /** 0 before FADE_START, 1 at the end, smooth (zero slope at both ends) in between. */
 export function fadeAt(t: number): number {
@@ -24,15 +24,17 @@ export function fadeAt(t: number): number {
 
 /** [show seconds, sim time per show second] knots; the rate is linear between them and flat outside. */
 export const RATE_KNOTS: ReadonlyArray<readonly [number, number]> = [
-  [0, 14],
-  [3.5, 20],
-  [5, 11],
-  [11, 10],
-  [13, 16],
-  [15, 50],
-  [19, 100],
-  [25, 120],
-  [28, 130],
+  [0, 30],
+  [3, 54.3],
+  [6, 20], // periapsis 1 (sim 238)
+  [9, 79.1],
+  [12.5, 20], // periapsis 2 (sim 560)
+  [15, 75.6],
+  [17.5, 20], // periapsis 3 (sim 799)
+  [19.5, 74],
+  [21.5, 20], // periapsis 4 (sim 987)
+  [24, 45],
+  [30, 32.4],
 ]
 
 /** Rate [sim time per show second] at show time t. */

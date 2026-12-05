@@ -11,7 +11,7 @@
 export type StarPhase = 'approach' | 'stretch' | 'torn' | 'stream' | 'disk'
 
 /** Show-time seconds of the reduced-motion stills: approach, stretching, torn apart, the disk after. */
-export const STAR_STILLS = [1.5, 6, 10.5, 22] as const
+export const STAR_STILLS = [2, 15, 19, 23] as const
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))

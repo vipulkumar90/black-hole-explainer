@@ -168,7 +168,7 @@
       "widget": {
         "legend": "Choose a black hole",
         "distance": "Distance, in horizon radii",
-        "stretch": "The hole pulls harder on the near side than the far side, so tides start peeling gas off the star as it shrinks.",
+        "stretch": "Head-to-feet stretch",
         "barEnd": "10⁹ g",
         "holes": {
           "stellar": "10 Suns",
@@ -293,14 +293,14 @@
       "stop": "Stop",
       "next": "Next step",
       "phase": {
-        "approach": "A star falls toward the black hole.",
-        "stretch": "The hole pulls harder on the near side than the far side, so tides start peeling gas off the star as it shrinks.",
-        "torn": "The star stays round but keeps losing mass from both sides; about half the gas is flung away, half falls back.",
-        "stream": "The returning gas circles the hole in the disk's plane and collides with itself.",
-        "disk": "The gas heats up and melts into the glowing disk, which feeds the hole."
+        "approach": "A star on a tight orbit falls toward the black hole.",
+        "stretch": "At closest approach the hole pulls harder on the near side, and a narrow stream of gas leaves the star.",
+        "torn": "Each pass strips more gas and the star shrinks; less than 70% of it is left.",
+        "stream": "Most of the stripped gas falls into the hole; less than 30% of the star is left.",
+        "disk": "The star is gone. The last gas settles and melts into the glowing disk."
       },
-      "honest": "Exact: the hole's gravity (Paczynski-Wiita), the star's own gravity, the tides that peel gas off it. Modelled: the star stays a round ball that shrinks as it loses mass; gas collisions and heating (made-up rate). This star is a scale model, about 1.5 times the shadow's size, not to scale.",
-      "result": "Around a hole like Sgr A* (4.3 million Suns), a Sun-like star is torn apart about {{n}} horizon radii out. Gas peeled off the star circles the hole in the disk's plane and melts into the disk. Time is sped up: the real event takes months."
+      "honest": "Exact: the hole's gravity (Paczynski-Wiita), the star's own gravity, the tides. Made up: how the gas is released, gas collisions and heating, the star's orbit tightening each pass, and a star far heavier than a real one compared with the hole. Time is sped up (a real event takes months to years). Repeating partial disruptions like this are seen in nature. Scale model, not to scale.",
+      "result": "Around a hole like Sgr A* (4.3 million Suns), a Sun-like star is torn apart about {{n}} horizon radii out. Here it took four passes: the star was completely consumed and most of its gas fell into the hole, the rest melting into the disk. Time is sped up: the real event takes months."
     },
     "photo": {
       "size": "Save a picture",
@@ -513,7 +513,7 @@
       "picture": "The picture is a non-rotating (Schwarzschild) black hole drawn live. Light bending follows the real equations, but the disk's brightness and colours are an artistic model, not a simulation of real gas. Real black holes usually spin.",
       "remnants": "The star-mass cut-offs for white dwarfs, neutron stars and black holes are rough. The real values shift with a star's composition, rotation and companions.",
       "tidal": "The stretching in “Falling in” uses the Newtonian estimate 2GML/r³. Close to a horizon the exact relativistic value differs by a modest factor, not by orders of magnitude.",
-      "tde": "\"Feed it a star\" is a scale model, not a measurement. The black hole's gravity (Paczynski-Wiita), the star's own gravity and the tides are computed; the star is kept as a round ball that shrinks as it loses mass, and gas collisions and heating use a made-up rate. The spread of energy in the debris and the t^(-5/3) fall-back rate follow Rees (1988) and Stone et al.; the star is drawn about 1.5 times the shadow's size, not to scale.",
+      "tde": "\"Feed it a star\" is a scale model, not a measurement. The hole's gravity (Paczynski-Wiita), the star's own gravity and the tides are computed; the gas release, collisions, heating, the tightening orbit and the star's heavy mass are made up. The star is eaten over four passes, like the repeating partial disruptions seen in nature. The spread of energy in the debris and the t^(-5/3) fall-back rate follow Rees (1988) and Stone et al.; the star is drawn about 1.5 times the shadow's size, not to scale.",
       "hawking": "Evaporation times count only photon emission and ignore other particles. Evaporation also assumes the black hole is alone in space.",
       "gps": "The 38 microseconds a day for GPS satellites is the net of two effects: about 45 µs faster from weaker gravity, and about 7 µs slower from orbital speed."
     },

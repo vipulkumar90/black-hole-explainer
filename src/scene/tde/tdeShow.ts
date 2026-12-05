@@ -36,8 +36,8 @@ export type TdeFrame = {
   /** Share of the particles still within 3 R of the centre, 0..1 (never increases). */
   bound: number
   /**
-   * Radius of the star's disc relative to its start radius: (bound mass fraction)^(1/3) (constant density), mapped to
-   * 0.15 + 0.85 x that so it ends at about 0.15 at full disruption. 1 at the start, smoothed in time, never grows.
+   * Radius of the star's disc relative to its start radius: (bound mass fraction)^(1/3) (constant density). 1 at the
+   * start, smoothed in time, never grows, and goes smoothly to 0 (the star is completely gone, nothing left to draw).
    * The star stays a sphere; only its size changes.
    */
   starRadiusFraction: number
@@ -52,6 +52,8 @@ export type TdeFrame = {
   settled: Float32Array
   /** Hand-over to the disk, 0..1: 0 until FADE_START, then a smoothstep to 1 at the end of the show (1 = fully merged). */
   fade: number
+  /** Number of periapsis passages the star has completed so far (0 before the first one; 4 at the end). Never decreases. */
+  orbitCount: number
   /** Share swallowed by the hole, 0..1 (never decreases). */
   consumed: number
   phase: TdePhase
@@ -63,20 +65,45 @@ export type TdeFrame = {
 export const PENDING = Symbol('pending')
 
 export const STAR_R = 3.9
-export const MASS_RATIO = 1 / 27
-export const BETA = 1.8
-export const START_DISTANCE = 18
+/**
+ * m/M of the scale model. 0.3 (a heavy, dense star: the Plummer self-gravity then holds a visible star together over
+ * several passes) gives a tidal radius r_t = R (M/m)^(1/3) = 5.8 r_s. A real star is a speck; the page says it is a model.
+ */
+export const MASS_RATIO = 0.3
+/** Periapsis of the first pass: 8.5 r_s (beta = r_t / r_p = 0.68, i.e. the first pass is OUTSIDE the plain tidal radius). */
+export const PERIAPSIS = 8.5
+export const BETA = tidalRadius({ massRatio: MASS_RATIO, radius: STAR_R }) / PERIAPSIS
+/** Apoapsis of the bound orbit [r_s]: where the star starts (at rest on the orbit's far point, then falls in). */
+export const START_DISTANCE = 20
+/**
+ * Phase 13: the star is EATEN over about four passes, not torn apart in one. The physics is the real Paczynski-Wiita
+ * orbit plus mean-field self-gravity; four MODELLED stand-ins (each documented in tdeSim.ts and labelled on the page)
+ * make it look like repeated partial disruption of a dense star:
+ *  - release (+ releaseSpeed): the near-side funnel (mass transfer through the inner Lagrange point), stronger the
+ *    closer the star is to the hole;
+ *  - bindingBoost / compaction: a real star's pressure support and dense core hold on better than a Plummer sphere;
+ *  - orbitDecay: the star loses orbital energy and angular momentum (mass loss, tides), so every periapsis is deeper
+ *    (8.5 -> 7 -> 5.3 -> 4.1 -> 3.3 r_s);
+ *  - debrisTorque + dampDebris: viscous loss of the stripped gas's angular momentum, so it plunges and is swallowed.
+ */
 export const STAR_PARAMS: StarParams = {
   massRatio: MASS_RATIO,
   radius: STAR_R,
   beta: BETA,
-  startFactor: START_DISTANCE / tidalRadius({ massRatio: MASS_RATIO, radius: STAR_R }),
+  apoapsis: START_DISTANCE,
   damping: 0.05,
   dampingReach: 3,
   captureRadius: 2,
   ghostCentre: true,
   dampBoundOnly: true,
+  dampDebris: true,
   shellShare: 0.35, // outer-layer over-sampling for the visual (see tdeSim StarParams.shellShare)
+  release: 0.5,
+  releaseSpeed: 0.12,
+  bindingBoost: 3,
+  compaction: 0.2,
+  orbitDecay: 3e-4,
+  debrisTorque: 5e-3,
 }
 
 /** Key frames are at most this far apart in sim time (keeps linear interpolation of an orbit at r = 5 within ~0.05 r_s). */
@@ -97,9 +124,8 @@ const HOT = 0.005
 const STABLE_WINDOW = 50
 const STABLE_CONSUMED = 0.003
 const STABLE_HOT = 0.03
-/** Smoothing time [show s] of starRadiusFraction, and its value at full disruption. */
+/** Smoothing time [show s] of starRadiusFraction (it goes to 0 when the star is gone). */
 const RADIUS_SMOOTH = 0.3
-const RADIUS_FLOOR = 0.15
 /** Stream -> disk also needs the bound debris circularised: this share of it with |v_r| / v_t below CIRCULAR. */
 const CIRCULAR = 0.1
 const CIRCULAR_SHARE = 0.88
@@ -118,17 +144,15 @@ export class TdeShow {
   private radiusFraction = 1
   private phase: TdePhase = 'approach'
   private bound = 1
-  private periSim = -1
-  private minR = Infinity
+  private orbits = 0
+  private prevVr = 0
   private readonly history: Array<{ s: number; c: number; h: number }> = []
   private readonly tmp = new Float64Array(3)
-  private readonly rt: number
 
   constructor(n: number, seed = 1) {
     this.n = n
     this.sim = new TdeSim(n, STAR_PARAMS, seed)
     this.dt = this.sim.timeStep()
-    this.rt = tidalRadius(STAR_PARAMS)
     this.mapping = { yaw: yawForStart(this.sim.centre), tilt: TILT }
     this.base = new Float32Array(n).fill(STAR_HEAT)
   }
@@ -156,6 +180,7 @@ export class TdeShow {
     while (target - sim.time > 1e-6) {
       if (performance.now() > deadline) return PENDING
       sim.step(Math.min(dt, target - sim.time))
+      this.countPeriapsis()
     }
     const frame = this.snapshot(t)
     if (t >= SHOW_DURATION) {
@@ -170,6 +195,15 @@ export class TdeShow {
       this.tau = Math.min(SHOW_DURATION, t + d)
     }
     return frame
+  }
+
+  /** A periapsis passage is the star's radial speed turning from inward to outward (checked after every sim step). */
+  private countPeriapsis() {
+    const g = this.sim.ghost
+    if (this.sim.starSwallowed) return // a plunge into the hole is not a periapsis
+    const vr = g[0] * g[3] + g[1] * g[4] + g[2] * g[5]
+    if (this.prevVr < 0 && vr >= 0) this.orbits++
+    this.prevVr = vr
   }
 
   /** Reads the sim into a frame and updates the phase machine (one phase step at most per frame, so none is skipped). */
@@ -233,9 +267,9 @@ export class TdeShow {
 
     this.bound = Math.min(this.bound, sim.boundFraction) // the share near the star never grows back
     const consumed = sim.swallowed() / n
-    this.advancePhase(t, sim.time, consumed, hot / n, nb > 0 ? nc / nb : 0)
+    this.advancePhase(t, sim.time, consumed, hot / n, nb > 0.03 * n ? nc / nb : 1)
     // the disc's radius follows the bound mass (smoothed, and it can only shrink)
-    const target = RADIUS_FLOOR + (1 - RADIUS_FLOOR) * Math.cbrt(Math.max(this.bound - 0.02, 0) / 0.98)
+    const target = Math.cbrt(Math.max(this.bound - 0.01, 0) / 0.99)
     const k = 1 - Math.exp(-Math.max(t - this.lastT, 0) / RADIUS_SMOOTH)
     this.radiusFraction = Math.min(this.radiusFraction, this.radiusFraction + (target - this.radiusFraction) * k)
     this.lastT = t
@@ -247,6 +281,7 @@ export class TdeShow {
       centre,
       bound: this.bound,
       starRadiusFraction: this.radiusFraction,
+      orbitCount: this.orbits,
       consumed,
       phase: this.phase,
       fade: fadeAt(t),
@@ -256,29 +291,26 @@ export class TdeShow {
 
   private advancePhase(t: number, s: number, consumed: number, hot: number, circular: number) {
     const { sim } = this
-    const r = Math.hypot(sim.centre[0], sim.centre[1], sim.centre[2])
-    if (r < this.minR) {
-      this.minR = r
-      this.periSim = s
-    }
     this.history.push({ s, c: consumed, h: hot })
     let next: TdePhase = this.phase
+    // The star is eaten over several passes, so the phases follow the bound share (monotonic), not the first pass alone.
+    const gone = sim.starSwallowed || this.bound < 0.01
     switch (this.phase) {
       case 'approach':
-        if (r < 1.2 * this.rt) next = 'stretch'
+        if (this.bound < 0.98) next = 'stretch' // the first gas leaves the star
         break
       case 'stretch':
-        if (this.bound < 0.9) next = 'torn' // the first visible tear
+        if (this.bound < 0.7) next = 'torn' // the funnel is established
         break
       case 'torn':
-        // the star is torn once only a minority is left near its orbit; the sim-time cap is a safety valve
-        if (this.bound < 0.3 || s - this.periSim > 400) next = 'stream'
+        if (this.bound < 0.3 || gone) next = 'stream' // most of the star is gas
         break
       case 'stream': {
-        // "stable": consumed mass and hot share barely changed over the last STABLE_WINDOW of sim time, and the debris
-        // has settled into a ring (nearly circular orbits)
+        // "stable": the star is gone, consumed mass and hot share barely changed over the last STABLE_WINDOW of sim
+        // time, and the debris left has settled (nearly circular orbits, or hardly any left)
         const old = this.history.find((e) => e.s >= s - STABLE_WINDOW)
         if (
+          gone &&
           old &&
           old.s <= s - 0.9 * STABLE_WINDOW &&
           Math.abs(consumed - old.c) < STABLE_CONSUMED &&
@@ -312,6 +344,7 @@ export function lerpFrame(a: TdeFrame, b: TdeFrame, f: number, t: number, out?: 
           centre: [0, 0, 0],
           bound: 0,
           starRadiusFraction: 1,
+          orbitCount: 0,
           fade: 0,
           consumed: 0,
           phase: a.phase,
@@ -326,6 +359,7 @@ export function lerpFrame(a: TdeFrame, b: TdeFrame, f: number, t: number, out?: 
   o.consumed = g * a.consumed + f * b.consumed
   o.starRadiusFraction = g * a.starRadiusFraction + f * b.starRadiusFraction
   o.fade = g * a.fade + f * b.fade
+  o.orbitCount = a.orbitCount // a count, not blended
   o.phase = a.phase
   o.t = t
   return o

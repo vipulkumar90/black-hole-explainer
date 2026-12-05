@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultParticleCount, TdeController } from './tdeController'
 import { PENDING, StillMaker, TdeShow, type TdeFrame, type TdePhase } from './tdeShow'
-import { SHOW_DURATION } from './schedule'
+import { FADE_START, SHOW_DURATION } from './schedule'
 
 const ORDER: TdePhase[] = ['approach', 'stretch', 'torn', 'stream', 'disk', 'done']
 
@@ -37,32 +37,52 @@ describe('TdeShow', () => {
     expect(new Set(idx).size).toBe(ORDER.length)
     const start = (p: TdePhase) => frames.find((f) => f.phase === p)!.t
     expect(start('approach')).toBe(0)
-    expect(start('stretch')).toBeGreaterThan(0.8)
-    expect(start('stretch')).toBeLessThan(3)
-    expect(start('torn')).toBeGreaterThan(4.5)
+    expect(start('stretch')).toBeGreaterThan(0.3) // the first gas leaves the star on the way in
+    expect(start('stretch')).toBeLessThan(4)
+    expect(start('torn')).toBeGreaterThan(4.5) // the funnel is established at the first periapsis (show 6 s)
     expect(start('torn')).toBeLessThan(8)
-    expect(start('stream')).toBeGreaterThan(10.5)
-    expect(start('stream')).toBeLessThan(14)
-    expect(start('disk')).toBeGreaterThan(13.5)
-    expect(start('disk')).toBeLessThan(19)
+    expect(start('stream')).toBeGreaterThan(9)
+    expect(start('stream')).toBeLessThan(18)
+    expect(start('disk')).toBeGreaterThan(19) // only once the star is gone (after the fourth periapsis, show 21.5 s)
+    expect(start('disk')).toBeLessThan(27)
     expect(start('done')).toBe(SHOW_DURATION)
     expect(frames[frames.length - 1].phase).toBe('done')
   })
 
-  it('consumed never decreases and ends positive; bound never increases and falls through the tear', () => {
+  it('the star is eaten over four periapsis passages: orbitCount 0..4 never skips, mass lost on every pass, gone at the end', () => {
+    let prev = 0
+    const boundAtPass: number[] = [1] // bound share when each periapsis passage was counted
+    for (const f of frames) {
+      expect(f.orbitCount).toBeGreaterThanOrEqual(prev)
+      expect(f.orbitCount - prev).toBeLessThanOrEqual(1)
+      if (f.orbitCount > prev) boundAtPass.push(f.bound)
+      prev = f.orbitCount
+    }
+    expect(frames[0].orbitCount).toBe(0)
+    expect(prev).toBe(4) // at least 3 required; this show has exactly 4
+    for (let k = 1; k < boundAtPass.length; k++) expect(boundAtPass[k]).toBeLessThan(boundAtPass[k - 1] - 0.03) // every pass takes mass
+    expect(boundAtPass[3]).toBeLessThan(0.15) // by the third pass most of the star is gone
+    expect(boundAtPass[4]).toBeLessThan(0.02) // by the fourth it is gone
+    const last = frames[frames.length - 1]
+    expect(last.bound).toBeLessThan(0.01)
+    // the periapsis passages are in slow motion: show times of the four passes near 6, 12.5, 17.5, 21.5 s
+    const when = [1, 2, 3, 4].map((k) => frames.find((f) => f.orbitCount >= k)!.t)
+    ;[6, 12.5, 17.5, 21.5].forEach((t, i) => expect(Math.abs(when[i] - t)).toBeLessThan(1))
+  })
+
+  it('consumed never decreases; the hole swallows most of the gas (> 0.85 at the end); bound never increases and falls through the passes', () => {
     for (let i = 1; i < frames.length; i++) {
       expect(frames[i].consumed).toBeGreaterThanOrEqual(frames[i - 1].consumed)
       expect(frames[i].bound).toBeLessThanOrEqual(frames[i - 1].bound + 1e-12)
     }
-    expect(frames[0].bound).toBeGreaterThan(0.99)
+    expect(frames[0].bound).toBeGreaterThan(0.97)
     expect(frames[0].consumed).toBe(0)
     const last = frames[frames.length - 1]
-    expect(last.consumed).toBeGreaterThan(0.02)
-    expect(last.consumed).toBeLessThan(0.3)
-    // through the tear (stretch and torn phases) the bound share drops from about 1 to below 0.3
+    expect(last.consumed).toBeGreaterThan(0.85)
+    expect(last.consumed).toBeLessThan(1) // a little gas is flung out or left in the disk
     const tear = frames.filter((f) => f.phase === 'stretch' || f.phase === 'torn')
-    expect(tear[0].bound).toBeGreaterThan(0.99)
-    expect(tear[tear.length - 1].bound).toBeLessThan(0.9)
+    expect(tear[0].bound).toBeGreaterThan(0.97)
+    expect(tear[tear.length - 1].bound).toBeLessThan(0.7)
     expect(frames.find((f) => f.phase === 'stream')!.bound).toBeLessThan(0.31)
   })
 
@@ -95,7 +115,7 @@ describe('TdeShow', () => {
     expect(inside / last.n).toBeGreaterThan(0.3)
   })
 
-  it('the star stays a sphere that only shrinks: starRadiusFraction is 1 at the start, never grows, smooth, and ends near 0.15', () => {
+  it('the star stays a sphere that only shrinks: starRadiusFraction is 1 at the start, never grows, smooth, and ends at 0', () => {
     expect(frames[0].starRadiusFraction).toBe(1)
     let maxStep = 0
     for (let i = 1; i < frames.length; i++) {
@@ -103,10 +123,9 @@ describe('TdeShow', () => {
       maxStep = Math.max(maxStep, frames[i - 1].starRadiusFraction - frames[i].starRadiusFraction)
     }
     expect(maxStep).toBeLessThan(0.03) // no jitter or jumps between key frames
-    const last = frames[frames.length - 1].starRadiusFraction
-    expect(last).toBeGreaterThan(0.14)
-    expect(last).toBeLessThan(0.3)
-    // while the star is whole the radius stays near 1: the frames before the tear have it above 0.95
+    expect(frames[frames.length - 1].starRadiusFraction).toBeLessThan(0.01) // completely gone
+    expect(frames.filter((f) => f.t >= 23).every((f) => f.starRadiusFraction < 0.02)).toBe(true) // and gone well before the fade
+    // before the first periapsis the star is still nearly whole
     expect(frames.filter((f) => f.t < 4).every((f) => f.starRadiusFraction > 0.95)).toBe(true)
   })
 
@@ -119,22 +138,18 @@ describe('TdeShow', () => {
       }
     }
     expect(Math.max(...frames[0].settled)).toBe(0) // the whole star is still a star
-    const f = frames.find((x) => x.t >= 23.5)!
-    let sum = 0
-    let c = 0
-    for (let i = 0; i < f.n; i++) {
-      const r = Math.hypot(f.pos[3 * i], f.pos[3 * i + 1], f.pos[3 * i + 2])
-      if (r > 2 && r < 60) {
-        sum += f.settled[i]
-        c++
-      }
-    }
-    expect(sum / c).toBeGreaterThan(0.5)
+    // the swallowed gas reads 1 (nothing left to draw): by the end of the show, 90% of it is swallowed
+    const f = frames[frames.length - 1]
+    let ones = 0
+    for (let i = 0; i < f.n; i++) if (f.settled[i] === 1) ones++
+    expect(ones / f.n).toBeGreaterThan(0.85)
+    // the gas that is bound to the hole and not yet swallowed sits near the disk plane, a small mean settled value is normal
+    // (the stripped gas is mostly plunged into the hole, the rest is a thin spray; the disk fade takes over)
   })
 
-  it('fade is 0 until 23.5 s, then a smooth rise to 1 at the end (the tail: disk phase lasts, done only after the fade)', () => {
+  it('fade is 0 until FADE_START (25 s), then a smooth rise to 1 at the end (the tail: disk phase lasts, done only after the fade)', () => {
     for (const f of frames) {
-      if (f.t <= 23.5) expect(f.fade).toBe(0)
+      if (f.t <= FADE_START) expect(f.fade).toBe(0)
       expect(f.fade).toBeGreaterThanOrEqual(0)
       expect(f.fade).toBeLessThanOrEqual(1)
     }
@@ -243,7 +258,7 @@ describe('TdeController', () => {
     expect(Array.from(fresh.stillAt(12).pos)).toEqual(Array.from(s12.pos))
     expect(fresh.stillAt(5).phase).toBe(s5.phase)
     expect(c.stillAt(0).phase).toBe('approach')
-    expect(c.stillAt(0).bound).toBeGreaterThan(0.99)
+    expect(c.stillAt(0).bound).toBeGreaterThan(0.97)
     expect(c.stillAt(100).phase).toBe('done') // clamped to the end
     expect(c.stillAt(100).t).toBe(SHOW_DURATION)
     expect(s12.t).toBe(12)
@@ -301,12 +316,12 @@ describe('TdeController', () => {
     expect(a.starRadiusFraction).toBeCloseTo(1, 5)
     expect(a.fade).toBe(0)
     expect(a.settled).toHaveLength(300)
-    const z = c.stillAt(27)
+    const z = c.stillAt(28)
     expect(z.fade).toBeGreaterThan(0.5)
     expect(z.fade).toBeLessThan(1)
-    expect(z.starRadiusFraction).toBeLessThan(0.4)
-    expect(c.stillAt(28).phase).toBe('done')
-    expect(c.stillAt(28).fade).toBe(1)
+    expect(z.starRadiusFraction).toBeLessThan(0.01)
+    expect(c.stillAt(30).phase).toBe('done')
+    expect(c.stillAt(30).fade).toBe(1)
     c.dispose()
   }, 30000)
 
