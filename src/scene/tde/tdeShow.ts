@@ -9,7 +9,9 @@
  *    tiny speck, so this is deliberately a scale model; the page says so).
  *  - beta = 1.8: periapsis r_p = r_t / beta = 6.5 r_s, outside the innermost stable orbit (3) and the photon sphere (1.5).
  *    The star's inner edge reaches r_p - R = 2.6, so part of it is swallowed (about 5% of the particles).
- *  - It starts 26 r_s out (on a parabolic orbit), which is where the default camera (distance 26) sees it upper left.
+ *  - It starts 18 r_s out on a parabolic orbit in the disk plane (tilt 2 degrees), prograde with the disk, behind and to the right
+ *    of the hole as seen from the default camera. It swings round the far side (occluded by the shadow, which is fine) and
+ *    reaches periapsis on the left, so it never passes in front of the shadow (see mapping.ts and its tests).
  *  - Shock stand-in: damping 0.05 per r_s/c inside 3 periapsis distances, on bound debris only (the unbound half flies off).
  *    Debris circularises into a ring at 5 to 17 r_s within a few hundred r_s/c of periapsis.
  *  - Particles that come inside r = 2 are captured (the Paczynski-Wiita marginally bound radius, see tdeSim.ts).
@@ -18,7 +20,7 @@
 import { GM, tidalRadius, TdeSim, type StarParams } from '../../physics/tdeSim'
 import type { TdePhase } from './phase'
 import { mapPositions, simToScene, TILT, yawForStart, type Mapping } from './mapping'
-import { SHOW_DURATION, simRateAt, simTimeAt } from './schedule'
+import { fadeAt, SHOW_DURATION, simRateAt, simTimeAt } from './schedule'
 
 export type { TdePhase } from './phase'
 
@@ -33,6 +35,23 @@ export type TdeFrame = {
   centre: [number, number, number]
   /** Share of the particles still within 3 R of the centre, 0..1 (never increases). */
   bound: number
+  /**
+   * Radius of the star's disc relative to its start radius: (bound mass fraction)^(1/3) (constant density), mapped to
+   * 0.15 + 0.85 x that so it ends at about 0.15 at full disruption. 1 at the start, smoothed in time, never grows.
+   * The star stays a sphere; only its size changes.
+   */
+  starRadiusFraction: number
+  /**
+   * Per particle, 0..1: how far it has settled into the disk, for fading it into the disk shader. It is the product of
+   *  - circularity: 1 - min(|v_r| / v_t / 0.3, 1) (0 for an eccentric orbit, 1 for a circular one),
+   *  - flatness: 1 - min(|y| / (0.4 r), 1) with y the height above the disk plane (the scene xz plane) and r the distance
+   *    from the hole,
+   * and only for debris bound to the hole and away from the star. Unbound gas and gas still in the star are 0; a particle
+   * the hole has swallowed (parked at the origin) is 1 (nothing left to draw).
+   */
+  settled: Float32Array
+  /** Hand-over to the disk, 0..1: 0 until FADE_START, then a smoothstep to 1 at the end of the show (1 = fully merged). */
+  fade: number
   /** Share swallowed by the hole, 0..1 (never decreases). */
   consumed: number
   phase: TdePhase
@@ -46,7 +65,7 @@ export const PENDING = Symbol('pending')
 export const STAR_R = 3.9
 export const MASS_RATIO = 1 / 27
 export const BETA = 1.8
-export const START_DISTANCE = 26
+export const START_DISTANCE = 18
 export const STAR_PARAMS: StarParams = {
   massRatio: MASS_RATIO,
   radius: STAR_R,
@@ -78,6 +97,9 @@ const HOT = 0.005
 const STABLE_WINDOW = 50
 const STABLE_CONSUMED = 0.003
 const STABLE_HOT = 0.03
+/** Smoothing time [show s] of starRadiusFraction, and its value at full disruption. */
+const RADIUS_SMOOTH = 0.3
+const RADIUS_FLOOR = 0.15
 /** Stream -> disk also needs the bound debris circularised: this share of it with |v_r| / v_t below CIRCULAR. */
 const CIRCULAR = 0.1
 const CIRCULAR_SHARE = 0.88
@@ -92,6 +114,8 @@ export class TdeShow {
   private readonly dt: number
   private readonly base: Float32Array // per-particle base heat (star orange fading to debris glow)
   private lastSim = 0
+  private lastT = 0
+  private radiusFraction = 1
   private phase: TdePhase = 'approach'
   private bound = 1
   private periSim = -1
@@ -161,6 +185,7 @@ export class TdeShow {
 
     // per-particle heat: dissipated heat (saturating) + base glow (star orange while near the star, debris glow after)
     const heat = new Float32Array(n)
+    const settled = new Float32Array(n)
     const R3 = 3 * STAR_R
     const gx = sim.centre[0]
     const gy = sim.centre[1]
@@ -173,7 +198,8 @@ export class TdeShow {
       const dx = sim.pos[3 * i] - gx
       const dy = sim.pos[3 * i + 1] - gy
       const dz = sim.pos[3 * i + 2] - gz
-      if (dx * dx + dy * dy + dz * dz >= R3 * R3) this.base[i] += (DEBRIS_HEAT - this.base[i]) * relax
+      const nearStar = dx * dx + dy * dy + dz * dz < R3 * R3
+      if (!nearStar) this.base[i] += (DEBRIS_HEAT - this.base[i]) * relax
       const h = sim.heat[i]
       if (h > HOT) hot++
       // circularisation: radial speed against sideways speed of the bound debris
@@ -181,7 +207,9 @@ export class TdeShow {
       const y = sim.pos[3 * i + 1]
       const z = sim.pos[3 * i + 2]
       const r2 = x * x + y * y + z * z
-      if (r2 > 4) {
+      if (r2 <= 4)
+        settled[i] = 1 // swallowed (parked at the origin)
+      else {
         const vx = sim.vel[3 * i]
         const vy = sim.vel[3 * i + 1]
         const vz = sim.vel[3 * i + 2]
@@ -190,7 +218,13 @@ export class TdeShow {
         if (0.5 * v2 - GM / (r - 1) < 0) {
           const vr = (x * vx + y * vy + z * vz) / r
           nb++
-          if (Math.abs(vr) < CIRCULAR * Math.sqrt(Math.max(v2 - vr * vr, 1e-12))) nc++
+          const vt = Math.sqrt(Math.max(v2 - vr * vr, 1e-12))
+          if (Math.abs(vr) < CIRCULAR * vt) nc++
+          if (!nearStar) {
+            const circ = 1 - Math.min(Math.abs(vr) / vt / 0.3, 1)
+            const height = Math.abs(pos[3 * i + 1]) / (0.4 * r) // scene y, the height above the disk plane
+            settled[i] = circ * (1 - Math.min(height, 1))
+          }
         }
       }
       heat[i] = this.base[i] + HEAT_RANGE * (1 - Math.exp(-h / HEAT_SCALE))
@@ -200,7 +234,24 @@ export class TdeShow {
     this.bound = Math.min(this.bound, sim.boundFraction) // the share near the star never grows back
     const consumed = sim.swallowed() / n
     this.advancePhase(t, sim.time, consumed, hot / n, nb > 0 ? nc / nb : 0)
-    return { n, pos, heat, centre, bound: this.bound, consumed, phase: this.phase, t }
+    // the disc's radius follows the bound mass (smoothed, and it can only shrink)
+    const target = RADIUS_FLOOR + (1 - RADIUS_FLOOR) * Math.cbrt(Math.max(this.bound - 0.02, 0) / 0.98)
+    const k = 1 - Math.exp(-Math.max(t - this.lastT, 0) / RADIUS_SMOOTH)
+    this.radiusFraction = Math.min(this.radiusFraction, this.radiusFraction + (target - this.radiusFraction) * k)
+    this.lastT = t
+    return {
+      n,
+      pos,
+      heat,
+      settled,
+      centre,
+      bound: this.bound,
+      starRadiusFraction: this.radiusFraction,
+      consumed,
+      phase: this.phase,
+      fade: fadeAt(t),
+      t,
+    }
   }
 
   private advancePhase(t: number, s: number, consumed: number, hot: number, circular: number) {
@@ -257,8 +308,11 @@ export function lerpFrame(a: TdeFrame, b: TdeFrame, f: number, t: number, out?: 
           n,
           pos: new Float32Array(3 * n),
           heat: new Float32Array(n),
+          settled: new Float32Array(n),
           centre: [0, 0, 0],
           bound: 0,
+          starRadiusFraction: 1,
+          fade: 0,
           consumed: 0,
           phase: a.phase,
           t,
@@ -266,9 +320,12 @@ export function lerpFrame(a: TdeFrame, b: TdeFrame, f: number, t: number, out?: 
   const g = 1 - f
   for (let i = 0; i < 3 * n; i++) o.pos[i] = g * a.pos[i] + f * b.pos[i]
   for (let i = 0; i < n; i++) o.heat[i] = g * a.heat[i] + f * b.heat[i]
+  for (let i = 0; i < n; i++) o.settled[i] = g * a.settled[i] + f * b.settled[i]
   for (let k = 0; k < 3; k++) o.centre[k] = g * a.centre[k] + f * b.centre[k]
   o.bound = g * a.bound + f * b.bound
   o.consumed = g * a.consumed + f * b.consumed
+  o.starRadiusFraction = g * a.starRadiusFraction + f * b.starRadiusFraction
+  o.fade = g * a.fade + f * b.fade
   o.phase = a.phase
   o.t = t
   return o

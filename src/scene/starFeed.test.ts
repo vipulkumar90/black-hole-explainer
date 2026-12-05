@@ -40,7 +40,7 @@ describe('disk flare', () => {
       peak = Math.max(peak, diskGainFromFlare(e))
     }
     expect(peak).toBeGreaterThan(1.3)
-    for (let i = 0; i < 400; i++) e = stepFlare(e, 0, 0.05) // nothing more falls in: 20 s
+    for (let i = 0; i < 1200; i++) e = stepFlare(e, 0, 0.05) // nothing more falls in: 60 s
     expect(diskGainFromFlare(e)).toBeLessThan(1.05)
   })
   it('ignores negative inputs', () => {

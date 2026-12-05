@@ -21,16 +21,9 @@ import { PostFX } from './postfx'
 import { StarLayer } from './StarLayer'
 import { holeHalo, projectStar, STAR_RADIUS } from './starPlacement'
 import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
-import { STAR_STILLS, diskGainFromFlare, starBodyOpacity, stepFlare, stillDiskGain, type StarPhase } from './starFeed'
+import { STAR_STILLS, diskGainFromFlare, stepFlare, stillDiskGain, type StarPhase } from './starFeed'
 import { bentProject } from './tde/bendTable'
-import {
-  ParticleLayer,
-  buildInstances,
-  shadowRadiusPx,
-  stretchAxis,
-  stretchOf,
-  type BuildOptions,
-} from './tde/ParticleLayer'
+import { ParticleLayer, buildInstances, shadowRadiusPx, type BuildOptions } from './tde/ParticleLayer'
 import { TdeController, type TdeFrame } from './tde/tdeController'
 import { computeView, type View } from './view'
 
@@ -132,6 +125,7 @@ export class BlackHoleRenderer {
   private lastConsumed = 0
   private lastT = 0
   private diskGain = 1
+  private gainTail = false // after a finished run: the disk brightness eases back to 1 instead of snapping
   private starPhase: StarPhase | null = null
   private starListener: ((phase: StarPhase | null, finished: boolean) => void) | null = null
 
@@ -434,7 +428,10 @@ export class BlackHoleRenderer {
     this.tdeLive = false
     this.frame = null
     this.stillIdx = -1
-    this.diskGain = 1
+    // A run that finished hands over to the plain disk: the flare eases out over about a second (see tick); anything
+    // else (Stop, restart) goes back to normal at once.
+    this.gainTail = finished && this.running && this.diskGain > 1.01
+    if (!this.gainTail) this.diskGain = 1
     this.flare = 0
     this.touch()
     this.setStarPhase(null, finished)
@@ -473,6 +470,8 @@ export class BlackHoleRenderer {
   }
 
   pause() {
+    this.gainTail = false
+    if (!this.tdeLive) this.diskGain = 1
     // A run is paused with the loop, not cut short: its clock only advances in tick(), and play() restarts the dt.
     this.running = false
     cancelAnimationFrame(this.raf)
@@ -697,19 +696,13 @@ export class BlackHoleRenderer {
         console.warn('[black hole] particle layer unavailable', e)
       }
     }
-    // The star's disc goes first, so the gas is drawn over it. The tides pull it long: the disc is stretched along the
-    // gas's long axis by the gas's elongation, and fades out once it is mostly a stream (see STRETCH_FADE_*).
-    const stretch = stretchOf(f, f.centre, STAR_RADIUS)
-    const body = starBodyOpacity(f.bound) * (1 - smoothstep(STRETCH_FADE_FROM, STRETCH_FADE_TO, stretch))
-    if (body > 0.01) {
-      const c = f.centre
-      const ax = stretchAxis(f, c, STAR_RADIUS)
-      const p0 = projectStar(this.orbit, v, c as [number, number, number], 1, this.cssH)
-      const p1 = projectStar(this.orbit, v, [c[0] + 2 * ax[0], c[1] + 2 * ax[1], c[2] + 2 * ax[2]], 1, this.cssH)
-      const angle = p0 && p1 ? Math.atan2(p1.cy - p0.cy, p1.cx - p0.cx) : 0
-      const factor = stretch > 1.15 ? Math.min(2.5, stretch) : 1
-      this.drawStarBody(t, w, h, jx, jy, c, body, { angle, factor })
-    }
+    // The star's disc goes first, so the gas is drawn over it. It stays a sphere (a circle on screen) the whole time and
+    // only shrinks: radius = R0 * (bound mass)^(1/3), the frame's own number when the simulation provides it. It dims
+    // only when almost nothing is left of it.
+    const x = f as TdeFrame & { starRadiusFraction?: number }
+    const frac = Math.min(1, Math.max(0, x.starRadiusFraction ?? Math.cbrt(f.bound)))
+    const body = smoothstep(0.16, 0.28, frac) // the fraction ends near 0.15, so the disc is gone then
+    if (body > 0.01) this.drawStarBody(t, w, h, jx, jy, f.centre, body, STAR_RADIUS * frac)
     if (this.particles) {
       const count = buildInstances(f, o, this.particles.data)
       const rad = shadowRadiusPx(o)
@@ -721,7 +714,7 @@ export class BlackHoleRenderer {
    * The star's disc (the Phase 10 look, radius STAR_RADIUS) at `centre`, as seen through the light-bending table so it
    * sits where its own gas does. `opacity` 0..1 is the cross-fade. If it is farther away than the hole, a soft circular
    * mask (1.5x the shadow radius, so it also covers the lensed disk image) fades it out where the hole is. The disc is
-   * stretched along `stretch.angle` by `stretch.factor`. A fade is done through StarLayer's mask,
+   * A fade is done through StarLayer's mask,
    * because StarLayer itself only scales brightness (not coverage).
    */
   private drawStarBody(
@@ -732,7 +725,7 @@ export class BlackHoleRenderer {
     jy: number,
     centre: readonly number[],
     opacity: number,
-    stretch: { angle: number; factor: number },
+    radiusRs: number,
   ) {
     const v = this.view
     if (!v) return
@@ -748,14 +741,16 @@ export class BlackHoleRenderer {
     }
     const layer = this.starLayer
     if (!layer) return
-    const d = projectStar(this.orbit, v, centre as [number, number, number], STAR_RADIUS, this.cssH)
+    const d = projectStar(this.orbit, v, centre as [number, number, number], radiusRs, this.cssH)
     if (!d) return // behind the camera
+    opacity *= smoothstep(10, 20, d.depth) // the ghost of the star swinging close to the camera fades away
+    if (opacity < 0.01) return
     const bent = bentProject(this.orbit, v, this.cssH, centre, this.gravity)
     const k = w / this.cssW // render px per CSS px
     const cx = (bent ? bent.x : d.cx) * k + jx
     const cy = (bent ? bent.y : d.cy) * k + jy
     const radiusPx = d.radiusPx * k
-    const reach = 3 * radiusPx * stretch.factor
+    const reach = 3 * radiusPx
     if (cx < -reach || cx > w + reach || cy < -reach || cy > h + reach) return // fully off screen (the glow reaches ~3 radii)
     let mask: { cx: number; cy: number; r: number; soft: number } | undefined
     if (d.depth <= this.orbit.dist) {
@@ -782,7 +777,7 @@ export class BlackHoleRenderer {
       const soft = 1e6
       mask = { cx, cy, r: (0.5 - opacity) * soft, soft }
     }
-    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: 1, mask, stretch })
+    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: 1, mask })
   }
 
   private tick = (now: number) => {
@@ -796,6 +791,7 @@ export class BlackHoleRenderer {
       !orbitsClose(this.orbit, this.target) ||
       this.gravity !== this.gravityTarget ||
       this.doppler !== this.dopplerTarget ||
+      this.gainTail ||
       this.frame !== null // a run changes every frame, and its gas must not be averaged into a refined picture
     if (moving) this.touch()
     const wasAccum = this.accumOn
@@ -821,6 +817,13 @@ export class BlackHoleRenderer {
     const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
     this.gravity = easeScalar(this.gravity, this.gravityTarget, f)
     this.doppler = easeScalar(this.doppler, this.dopplerTarget, f)
+    if (this.gainTail) {
+      this.diskGain = 1 + (this.diskGain - 1) * Math.exp(-dtMs / 700)
+      if (this.diskGain < 1.003) {
+        this.diskGain = 1
+        this.gainTail = false
+      }
+    }
     if (this.tdeLive && this.tde) {
       // Real seconds since the previous frame (0 on the first, capped so a stalled tab does not jump the simulation).
       const dt = this.tdeLast ? Math.min(0.1, (now - this.tdeLast) / 1000) : 0
@@ -863,10 +866,6 @@ export class BlackHoleRenderer {
     )
   }
 }
-
-/** The star disc starts fading at this elongation of its gas and is gone at the second one (tuned on the stills). */
-const STRETCH_FADE_FROM = 3
-const STRETCH_FADE_TO = 5
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))

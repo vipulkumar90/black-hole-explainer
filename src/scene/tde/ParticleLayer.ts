@@ -28,7 +28,16 @@ export const STRIDE = 10
 export const MAX_PARTICLES = 12288
 
 /** The part of a TdeFrame the renderer reads (structural, so a TdeFrame fits). */
-export type ParticleFrame = { n: number; pos: Float32Array; heat: Float32Array; bound: number }
+export type ParticleFrame = {
+  n: number
+  pos: Float32Array
+  heat: Float32Array
+  bound: number
+  /** Per particle 0..1: how settled into the disk plane its orbit is (absent: 0). */
+  settled?: Float32Array
+  /** 0..1, rises toward the end of the show: settled gas melts into the shader's own disk by (1 - settled * fade). */
+  fade?: number
+}
 
 export type BuildOptions = {
   orbit: Orbit
@@ -91,6 +100,9 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
   const q = new Float64Array(5) // x, y, depth, k, b
   const dist = o.orbit.dist
   const pos = frame.pos
+  const settled = frame.settled
+  const endFade = 1 - smoothstep(0.7, 1, Math.min(1, Math.max(0, frame.fade ?? 0))) // whatever is left goes with the very end
+  const meltFade = Math.min(1, Math.max(0, frame.fade ?? 0))
   let m = 0
   for (let i = 0; i < n; i++) {
     const px = pos[3 * i]
@@ -126,12 +138,16 @@ export function buildInstances(frame: ParticleFrame, o: BuildOptions, out: Float
     // Gas falling in (r under about 8 r_s) glows brighter and hotter; far gas is cooler orange.
     const infall = 1 - smoothstep(3, 8, r)
     const heat = Math.min(0.85, frame.heat[i] * (0.6 + 0.4 * (1 - smoothstep(6, 30, r)))) + 0.4 * infall // white only for the infalling few
+    const melt = settled ? 1 - Math.min(1, Math.max(0, settled[i])) * meltFade : 1 // settled in-plane gas melts into the disk
+    // gas that swings close to the camera (it would be a screen-sized blur) fades out
+    const near = smoothstep(2, 9, q[2])
+    if (melt <= 0.003 || near <= 0.003) continue
     const j = m * STRIDE
     out[j] = x
     out[j + 1] = y
     out[j + 2] = halo
     out[j + 3] = heat * (1 - 0.55 * star) + 0.3 * star // the star's own cool surface orange while bound
-    out[j + 4] = fade * gain * (1 + 1.2 * infall)
+    out[j + 4] = fade * gain * (1 + 1.2 * infall) * melt * near * endFade
     out[j + 5] = q[2] > dist ? 1 : 0 // farther than the hole: the shadow can hide it
     out[j + 6] = sx
     out[j + 7] = sy

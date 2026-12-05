@@ -11,7 +11,7 @@
 export type StarPhase = 'approach' | 'stretch' | 'torn' | 'stream' | 'disk'
 
 /** Show-time seconds of the reduced-motion stills: approach, stretching, torn apart, the disk after. */
-export const STAR_STILLS = [1.5, 4.5, 8.5, 16] as const
+export const STAR_STILLS = [1.5, 6, 10.5, 22] as const
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -26,7 +26,7 @@ export function starBodyOpacity(bound: number): number {
 /** How strongly mass falling in lights the disk: each unit of consumed fraction adds this much "excess" (see stepFlare). */
 const FLARE_PER_MASS = 50 // the scale-model star only ever loses about 5% of its mass into the hole
 /** The excess relaxes back toward 0 with this time constant (seconds): the flare fades once the star has been eaten. */
-const FLARE_DECAY = 3
+const FLARE_DECAY = 5
 
 /**
  * One step of the flare "excess" e (>= 0): it grows with the mass `dConsumed` (a fraction of the star, 0..1) that fell in

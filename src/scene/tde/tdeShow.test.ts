@@ -37,14 +37,14 @@ describe('TdeShow', () => {
     expect(new Set(idx).size).toBe(ORDER.length)
     const start = (p: TdePhase) => frames.find((f) => f.phase === p)!.t
     expect(start('approach')).toBe(0)
-    expect(start('stretch')).toBeGreaterThan(1.5)
-    expect(start('stretch')).toBeLessThan(4.5)
-    expect(start('torn')).toBeGreaterThan(5)
-    expect(start('torn')).toBeLessThan(8.5)
+    expect(start('stretch')).toBeGreaterThan(0.8)
+    expect(start('stretch')).toBeLessThan(3)
+    expect(start('torn')).toBeGreaterThan(4.5)
+    expect(start('torn')).toBeLessThan(8)
     expect(start('stream')).toBeGreaterThan(10.5)
-    expect(start('stream')).toBeLessThan(13.5)
-    expect(start('disk')).toBeGreaterThan(12.5)
-    expect(start('disk')).toBeLessThan(17)
+    expect(start('stream')).toBeLessThan(14)
+    expect(start('disk')).toBeGreaterThan(13.5)
+    expect(start('disk')).toBeLessThan(19)
     expect(start('done')).toBe(SHOW_DURATION)
     expect(frames[frames.length - 1].phase).toBe('done')
   })
@@ -79,21 +79,73 @@ describe('TdeShow', () => {
     for (let i = 0; i < frames[0].n; i++) expect(frames[0].heat[i]).toBeCloseTo(0.22, 5)
   })
 
-  it('only a stray few particles ever come within 8 r_s of the default camera, and the end is a ring around the hole', () => {
+  it('the debris never reaches the camera itself, and the end is a ring around the hole (most within 25 r_s)', () => {
+    // The unbound half is thrown out toward the viewer's side (prograde orbit, periapsis on the left), so some gas does
+    // pass near the camera (about 15% within 8 r_s around 12 s); the renderer must cull or fade it by camera distance.
     const cam = [0, 3.4, 25.8]
-    let worst = 0
-    for (const f of frames.filter((_, i) => i % 5 === 0)) {
-      let near = 0
+    let minD = Infinity
+    for (const f of frames.filter((_, i) => i % 5 === 0))
       for (let i = 0; i < f.n; i++)
-        if (Math.hypot(f.pos[3 * i] - cam[0], f.pos[3 * i + 1] - cam[1], f.pos[3 * i + 2] - cam[2]) < 8) near++
-      worst = Math.max(worst, near / f.n)
-    }
-    expect(worst).toBeLessThan(0.01)
+        minD = Math.min(minD, Math.hypot(f.pos[3 * i] - cam[0], f.pos[3 * i + 1] - cam[1], f.pos[3 * i + 2] - cam[2]))
+    expect(minD).toBeGreaterThan(0.2)
     const last = frames[frames.length - 1]
     let inside = 0
     for (let i = 0; i < last.n; i++)
       if (Math.hypot(last.pos[3 * i], last.pos[3 * i + 1], last.pos[3 * i + 2]) < 25) inside++
     expect(inside / last.n).toBeGreaterThan(0.3)
+  })
+
+  it('the star stays a sphere that only shrinks: starRadiusFraction is 1 at the start, never grows, smooth, and ends near 0.15', () => {
+    expect(frames[0].starRadiusFraction).toBe(1)
+    let maxStep = 0
+    for (let i = 1; i < frames.length; i++) {
+      expect(frames[i].starRadiusFraction).toBeLessThanOrEqual(frames[i - 1].starRadiusFraction + 1e-12)
+      maxStep = Math.max(maxStep, frames[i - 1].starRadiusFraction - frames[i].starRadiusFraction)
+    }
+    expect(maxStep).toBeLessThan(0.03) // no jitter or jumps between key frames
+    const last = frames[frames.length - 1].starRadiusFraction
+    expect(last).toBeGreaterThan(0.14)
+    expect(last).toBeLessThan(0.3)
+    // while the star is whole the radius stays near 1: the frames before the tear have it above 0.95
+    expect(frames.filter((f) => f.t < 4).every((f) => f.starRadiusFraction > 0.95)).toBe(true)
+  })
+
+  it('settled is 0..1 per particle: 0 while in the star, swallowed gas is 1, and the gas mostly settles into the plane by the fade', () => {
+    for (const f of frames.filter((_, i) => i % 40 === 0)) {
+      expect(f.settled.length).toBe(f.n)
+      for (let i = 0; i < f.n; i++) {
+        expect(f.settled[i]).toBeGreaterThanOrEqual(0)
+        expect(f.settled[i]).toBeLessThanOrEqual(1)
+      }
+    }
+    expect(Math.max(...frames[0].settled)).toBe(0) // the whole star is still a star
+    const f = frames.find((x) => x.t >= 23.5)!
+    let sum = 0
+    let c = 0
+    for (let i = 0; i < f.n; i++) {
+      const r = Math.hypot(f.pos[3 * i], f.pos[3 * i + 1], f.pos[3 * i + 2])
+      if (r > 2 && r < 60) {
+        sum += f.settled[i]
+        c++
+      }
+    }
+    expect(sum / c).toBeGreaterThan(0.5)
+  })
+
+  it('fade is 0 until 23.5 s, then a smooth rise to 1 at the end (the tail: disk phase lasts, done only after the fade)', () => {
+    for (const f of frames) {
+      if (f.t <= 23.5) expect(f.fade).toBe(0)
+      expect(f.fade).toBeGreaterThanOrEqual(0)
+      expect(f.fade).toBeLessThanOrEqual(1)
+    }
+    for (let i = 1; i < frames.length; i++) {
+      expect(frames[i].fade).toBeGreaterThanOrEqual(frames[i - 1].fade)
+      expect(frames[i].fade - frames[i - 1].fade).toBeLessThan(0.1)
+    }
+    expect(frames[frames.length - 1].fade).toBe(1)
+    // the disk phase covers the whole fade window; 'done' is only the final frame
+    expect(frames.filter((f) => f.fade > 0).every((f) => f.phase === 'disk' || f.phase === 'done')).toBe(true)
+    expect(frames.filter((f) => f.phase === 'done')).toHaveLength(1)
   })
 
   it('is deterministic: the same seed gives identical frames, a different seed does not', () => {
@@ -242,6 +294,21 @@ describe('TdeController', () => {
     expect(phase).toBe('done')
     c.dispose()
   }, 60000)
+
+  it('frames from the controller carry the Phase 12 fields (settled, fade, starRadiusFraction), also in stills', () => {
+    const c = new TdeController({ n: 300, seed: 1 })
+    const a = c.stillAt(0)
+    expect(a.starRadiusFraction).toBeCloseTo(1, 5)
+    expect(a.fade).toBe(0)
+    expect(a.settled).toHaveLength(300)
+    const z = c.stillAt(27)
+    expect(z.fade).toBeGreaterThan(0.5)
+    expect(z.fade).toBeLessThan(1)
+    expect(z.starRadiusFraction).toBeLessThan(0.4)
+    expect(c.stillAt(28).phase).toBe('done')
+    expect(c.stillAt(28).fade).toBe(1)
+    c.dispose()
+  }, 30000)
 
   it('reduced motion never animates: advance keeps returning the opening still', () => {
     const c = new TdeController({ n: 300, reducedMotion: true })

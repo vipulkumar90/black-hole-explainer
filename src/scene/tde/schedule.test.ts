@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { GM } from '../../physics/tdeSim'
-import { RATE_KNOTS, SHOW_DURATION, simRateAt, simTimeAt, TOTAL_SIM_TIME } from './schedule'
+import { fadeAt, FADE_START, RATE_KNOTS, SHOW_DURATION, simRateAt, simTimeAt, TOTAL_SIM_TIME } from './schedule'
 
 describe('show clock', () => {
   const grid = Array.from({ length: 2501 }, (_, i) => (i / 2500) * SHOW_DURATION)
@@ -22,20 +22,33 @@ describe('show clock', () => {
     }
   })
 
-  it('slows down around periapsis and speeds up afterwards', () => {
-    expect(simRateAt(7)).toBeLessThan(simRateAt(1))
-    for (const t of [6, 7, 8, 9, 10]) expect(simRateAt(t)).toBeLessThanOrEqual(11 + 1e-9) // slow motion through periapsis and the tear
-    expect(simRateAt(3.5)).toBeGreaterThan(simRateAt(7) * 2) // the approach is hurled in fast
-    expect(simRateAt(24)).toBeGreaterThan(5 * simRateAt(7))
+  it('is hurled in fast, slows through periapsis and the tear (show 5 to 11 s), then speeds up', () => {
+    for (const t of [5, 7, 9, 11]) expect(simRateAt(t)).toBeLessThanOrEqual(11 + 1e-9)
+    expect(simRateAt(3.5)).toBeGreaterThan(1.5 * simRateAt(8))
+    expect(simRateAt(27)).toBeGreaterThan(5 * simRateAt(8))
+  })
+
+  it('the fade is a smoothstep: 0 before FADE_START, 1 at the end, monotonic, zero slope at both ends', () => {
+    expect(fadeAt(0)).toBe(0)
+    expect(fadeAt(FADE_START)).toBe(0)
+    expect(fadeAt(SHOW_DURATION)).toBe(1)
+    let prev = 0
+    for (let t = FADE_START; t <= SHOW_DURATION; t += 0.05) {
+      expect(fadeAt(t)).toBeGreaterThanOrEqual(prev)
+      prev = fadeAt(t)
+    }
+    expect(fadeAt(FADE_START + 0.01)).toBeLessThan(1e-3)
+    expect(1 - fadeAt(SHOW_DURATION - 0.01)).toBeLessThan(1e-3)
+    expect(FADE_START).toBeLessThan(SHOW_DURATION - 3) // a fade window of several seconds
   })
 
   it('covers periapsis, the first return of the most-bound debris, and disk formation in sim time', () => {
-    // Star: R = 3.9, M/m = 27 -> r_t = 11.7, beta = 1.8 -> periapsis at about sim time 122 (show 5-6 s) (measured, tdeShow.test.ts).
+    // Star: R = 3.9, M/m = 27 -> r_t = 11.7, beta = 1.8 -> periapsis at about sim time 70 (start 18 r_s out; show about 4 s) (measured, tdeShow.test.ts).
     // Rees: the most-bound debris has energy ~ -GM R / r_t^2, and returns after 2 pi GM (-2 e)^(-3/2).
     const rt = 3 * 3.9
     const eMin = (GM * 3.9) / (rt * rt)
     const firstReturn = 2 * Math.PI * GM * Math.pow(2 * eMin, -1.5)
-    expect(TOTAL_SIM_TIME).toBeGreaterThan(122 + firstReturn)
-    expect(TOTAL_SIM_TIME).toBeGreaterThan(122 + 500) // and the disk has had several orbits to settle
+    expect(TOTAL_SIM_TIME).toBeGreaterThan(70 + firstReturn)
+    expect(TOTAL_SIM_TIME).toBeGreaterThan(70 + 500) // and the disk has had several orbits to settle
   })
 })

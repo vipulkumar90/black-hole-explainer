@@ -11,19 +11,28 @@
  */
 
 /** Seconds of show time for the whole story. */
-export const SHOW_DURATION = 25
+export const SHOW_DURATION = 28
+
+/** The hand-over to the disk: `fade` ramps 0 -> 1 (smoothstep) from FADE_START to the end of the show. */
+export const FADE_START = 23.5
+
+/** 0 before FADE_START, 1 at the end, smooth (zero slope at both ends) in between. */
+export function fadeAt(t: number): number {
+  const x = Math.min(Math.max((t - FADE_START) / (SHOW_DURATION - FADE_START), 0), 1)
+  return x * x * (3 - 2 * x)
+}
 
 /** [show seconds, sim time per show second] knots; the rate is linear between them and flat outside. */
 export const RATE_KNOTS: ReadonlyArray<readonly [number, number]> = [
-  [0, 22],
-  [3.5, 30],
-  [4.5, 16],
-  [6, 11],
-  [10, 11],
-  [12, 16],
-  [14, 50],
-  [18, 100],
-  [25, 130],
+  [0, 14],
+  [3.5, 20],
+  [5, 11],
+  [11, 10],
+  [13, 16],
+  [15, 50],
+  [19, 100],
+  [25, 120],
+  [28, 130],
 ]
 
 /** Rate [sim time per show second] at show time t. */

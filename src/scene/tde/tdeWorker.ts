@@ -52,7 +52,7 @@ function pump() {
   }
   if (batch.length) {
     const transfer: Transferable[] = []
-    for (const f of batch) transfer.push(f.pos.buffer, f.heat.buffer)
+    for (const f of batch) transfer.push(f.pos.buffer, f.heat.buffer, f.settled.buffer)
     scope.postMessage({ type: 'frames', frames: batch }, { transfer })
   }
   // more to do right now (slice used up before the lead was reached): continue after letting messages through
@@ -64,7 +64,10 @@ scope.onmessage = (e) => {
   if (m.type === 'still') {
     if (!stills || stills.n !== m.n || stills.seed !== m.seed) stills = new StillMaker(m.n, m.seed)
     const frame = stills.at(m.s) // a fresh object, so its buffers can be transferred
-    scope.postMessage({ type: 'still', id: m.id, frame }, { transfer: [frame.pos.buffer, frame.heat.buffer] })
+    scope.postMessage(
+      { type: 'still', id: m.id, frame },
+      { transfer: [frame.pos.buffer, frame.heat.buffer, frame.settled.buffer] },
+    )
     return
   }
   if (m.type === 'init') {

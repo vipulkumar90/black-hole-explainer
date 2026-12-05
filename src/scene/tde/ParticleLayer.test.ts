@@ -146,3 +146,24 @@ describe('stretchAxis', () => {
     expect(stretchAxis(frame([[100, 0, 0]]), [0, 0, 0], 3.9)).toEqual([1, 0, 0])
   })
 })
+
+describe('melting into the disk', () => {
+  const base = frame([
+    [8, 0, 0],
+    [-8, 0, 0],
+  ])
+  const withFade = (settled: number[], fade: number) => ({ ...base, settled: new Float32Array(settled), fade })
+  it('keeps everything while the fade is 0', () => {
+    const out = new Float32Array(2 * STRIDE)
+    expect(buildInstances(withFade([1, 1], 0), opts, out)).toBe(2)
+  })
+  it('dims settled particles with the fade and removes them at 1, leaving unsettled ones alone', () => {
+    const out = new Float32Array(2 * STRIDE)
+    const full = new Float32Array(2 * STRIDE)
+    buildInstances(withFade([1, 0], 0), opts, full)
+    expect(buildInstances(withFade([1, 0], 0.5), opts, out)).toBe(2)
+    expect(out[4]).toBeCloseTo(0.5 * full[4], 5)
+    expect(out[STRIDE + 4]).toBeCloseTo(full[STRIDE + 4], 5)
+    expect(buildInstances(withFade([1, 0], 1), opts, out)).toBe(1)
+  })
+})

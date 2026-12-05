@@ -8,7 +8,7 @@ import { DEFAULT_ORBIT } from '../camera'
 import { projectStar, SHADOW_B, STAR_RADIUS } from '../starPlacement'
 import { computeView } from '../view'
 import { DEG, mapPositions, simToScene, START_PHI, TILT, yawForStart, type Mapping } from './mapping'
-import { STAR_PARAMS, TdeShow } from './tdeShow'
+import { START_DISTANCE, STAR_PARAMS, TdeShow } from './tdeShow'
 import { TdeSim } from '../../physics/tdeSim'
 
 const cross = (a: number[], b: number[]) => [
@@ -66,33 +66,28 @@ describe('the star in the scene', () => {
   const sim = new TdeSim(20, STAR_PARAMS, 1)
   const m: Mapping = { yaw: yawForStart(sim.centre), tilt: TILT }
 
-  it('starts 26 r_s out, behind and to the left of the hole, and on screen at the default camera, upper left', () => {
-    const p = map(Array.from(sim.centre), m)
-    expect(Math.hypot(p[0], p[1], p[2])).toBeCloseTo(26, 0)
-    expect(Math.atan2(p[2], p[0])).toBeCloseTo(START_PHI, 0) // (the large tilt moves it by several degrees)
-    expect(p[0]).toBeLessThan(-10)
-    expect(p[2]).toBeLessThan(-5)
-    expect(p[1]).toBeGreaterThan(5) // well above the disk plane (the orbit is tilted)
-    const view = computeView(1200, 800, 'sandbox')
-    const d = projectStar(DEFAULT_ORBIT, view, p as [number, number, number], 3.9, 800)!
-    expect(d).not.toBeNull()
-    expect(d.cx).toBeGreaterThan(0)
-    expect(d.cx).toBeLessThan(view.cx) // left of the hole
-    expect(d.cy).toBeGreaterThan(800 - view.cy) // above it (y up)
-    expect(d.cy).toBeLessThan(800)
+  it('the orbit lies in the disk plane: tilt of 3 degrees at most', () => {
+    expect(Math.abs(TILT)).toBeLessThanOrEqual(3 * DEG)
+    const n = map([0, 0, 1], m) // orbit normal
+    expect(n[1]).toBeGreaterThan(Math.cos(3 * DEG) - 1e-9)
   })
 
-  it('moves prograde with the disk: angular momentum along +y, azimuth atan2(z, x) decreasing', () => {
+  it('starts 18 r_s out, behind and to the right of the hole (z < 0), near the START_PHI azimuth', () => {
+    const p = map(Array.from(sim.centre), m)
+    expect(Math.hypot(p[0], p[1], p[2])).toBeCloseTo(START_DISTANCE, 0)
+    expect(Math.atan2(p[2], p[0])).toBeCloseTo(START_PHI, 1)
+    expect(p[2]).toBeLessThan(-5)
+    expect(p[0]).toBeGreaterThan(5)
+  })
+
+  it('moves prograde with the disk: angular momentum along +y, azimuth atan2(z, x) decreasing (the shader pattern phi + t*omega)', () => {
     const r = map(Array.from(sim.centre), m)
     const v = map(Array.from(sim.ghost.subarray(3, 6)), m)
     const L = cross(r, v)
     expect(L[1]).toBeGreaterThan(0)
-    expect(L[1] / Math.hypot(L[0], L[1], L[2])).toBeGreaterThan(Math.cos(TILT) - 1e-3) // tilted by TILT, not more
-    // a short step along the velocity: the azimuth must decrease (the shader's disk pattern moves to decreasing phi)
+    expect(L[1] / Math.hypot(L[0], L[1], L[2])).toBeGreaterThan(Math.cos(TILT) - 1e-3)
     const h = 1e-3
-    const phi0 = Math.atan2(r[2], r[0])
-    const phi1 = Math.atan2(r[2] + h * v[2], r[0] + h * v[0])
-    expect(phi1).toBeLessThan(phi0)
+    expect(Math.atan2(r[2] + h * v[2], r[0] + h * v[0])).toBeLessThan(Math.atan2(r[2], r[0]))
   })
 })
 
@@ -114,15 +109,13 @@ describe('the star path on screen at the default camera', () => {
     const discs = rec.map((r) => {
       const p = [0, 0, 0]
       simToScene(r.g[0], r.g[1], r.g[2], m, p)
-      return { r, d: projectStar(DEFAULT_ORBIT, view, p as [number, number, number], STAR_RADIUS, h)! }
+      return { r, z: p[2], d: projectStar(DEFAULT_ORBIT, view, p as [number, number, number], STAR_RADIUS, h)! }
     })
 
-    it(`${w}x${h}: starts upper left, and the disc centre stays inside the canvas for the first 8 s (the disc is visible until bound < 0.7, about 7.8 s)`, () => {
-      expect(discs[0].d.cx).toBeLessThan(view.cx)
-      expect(discs[0].d.cy).toBeGreaterThan(h - view.cy)
+    it(`${w}x${h}: the star starts on screen and its disc centre stays inside the canvas until 6 s (the pass is over)`, () => {
+      expect(discs[0].d.cx).toBeGreaterThan(view.cx) // comes in from the right side
       for (const { r, d } of discs) {
-        if (r.t > 8) break
-        expect(d).not.toBeNull()
+        if (r.t > 6) break
         const margin = 0.3 * d.radiusPx
         expect(d.cx).toBeGreaterThan(margin)
         expect(d.cx).toBeLessThan(w - margin)
@@ -131,14 +124,25 @@ describe('the star path on screen at the default camera', () => {
       }
     })
 
-    it(`${w}x${h}: while the disc is still a star (bound > 0.7) it keeps clear of the shadow (>= 0.8 x the sum of the two radii)`, () => {
+    it(`${w}x${h}: it never passes in front of the hole and hides the shadow (behind it, occluded, is fine)`, () => {
       let minRatio = Infinity
-      for (const { r, d } of discs) {
-        if (r.bound <= 0.7) continue
-        const dist = Math.hypot(d.cx - view.cx, d.cy - (h - view.cy))
-        minRatio = Math.min(minRatio, dist / (d.radiusPx + shadowPx))
+      for (const { r, z, d } of discs) {
+        if (r.bound <= 0.7 || z <= 0) continue // only the front half of the plane (z > 0) can hide the shadow
+        minRatio = Math.min(minRatio, Math.hypot(d.cx - view.cx, d.cy - (h - view.cy)) / (d.radiusPx + shadowPx))
       }
       expect(minRatio).toBeGreaterThanOrEqual(0.8)
+    })
+
+    it(`${w}x${h}: screen position table (every second of show time, px from the top-left, radius in px)`, () => {
+      const table: string[] = []
+      for (let t = 0; t <= 8; t++) {
+        const k = discs.find((x) => x.r.t >= t)!
+        table.push(`${t}s (${Math.round(k.d.cx)}, ${Math.round(h - k.d.cy)}) r${Math.round(k.d.radiusPx)}`)
+      }
+      // a sanity net, not a snapshot: eight rows, and the star is always a positive-size disc
+      expect(table).toHaveLength(9)
+      for (const { r, d } of discs) if (r.t <= 9) expect(d?.radiusPx).toBeGreaterThan(0) // on screen (not behind the camera) for 9 s
+      console.info(`${w}x${h}: ${table.join(' | ')}`)
     })
   }
 })

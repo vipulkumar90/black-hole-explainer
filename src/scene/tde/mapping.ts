@@ -17,11 +17,10 @@
 
 export const DEG = Math.PI / 180
 
-/** Where the star starts, as atan2(z, x) of the scene position: behind the hole (z < 0) and to the left (x < 0). */
-export const START_PHI = -130 * DEG
-/** Tilt of the orbit plane against the disk plane [rad]. 42 degrees lifts the start (behind the hole) up and drops periapsis (in front)
- * below the hole, which keeps the star clear of the shadow and inside the frame at the default camera (see mapping.test.ts). */
-export const TILT = 42 * DEG
+/** Where the star starts, as atan2(z, x) of the scene position: behind the hole (z < 0) and to the right (x > 0); it then swings round the far side to periapsis on the left. */
+export const START_PHI = -30 * DEG
+/** Tilt of the orbit plane against the disk plane [rad]: almost none, so the debris is accelerated in the plane of the rendered disk. */
+export const TILT = 2 * DEG
 
 export type Mapping = { yaw: number; tilt: number }
 
