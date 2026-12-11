@@ -10,7 +10,8 @@
     "test": "vitest run",
     "preview": "vite preview",
     "test:mobile": "node scripts/mobile-scroll.mjs",
-    "test:smoke": "node scripts/smoke.mjs"
+    "test:smoke": "node scripts/smoke.mjs",
+    "test:tap": "node scripts/mobile-tap.mjs"
   },
   "dependencies": {
     "@fontsource/inter-tight": "^5.3.0",

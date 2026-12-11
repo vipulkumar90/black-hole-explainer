@@ -5,6 +5,7 @@
  */
 
 import fragSrc from './star.frag.glsl?raw'
+import { finishProgram, programsDone, startProgram, type PendingProgram } from './glCompile'
 
 /** The quad reaches this many star radii from the centre (disc = 1, corona fades out by ~3.1). */
 const QUAD_RADII = 3.2
@@ -52,55 +53,38 @@ export interface StarDrawParams {
 }
 
 export class StarLayer {
-  /** False if the shader failed to compile or link; draw() then does nothing. */
-  readonly ok: boolean
+  /** False once the shader has failed to compile or link; draw() then does nothing. */
+  ok = true
+  /** True once the shader has compiled and the layer can draw. Call poll() each frame until it is. */
+  ready = false
   private gl: WebGL2RenderingContext
   private program: WebGLProgram | null = null
+  private pending: PendingProgram | null
   private vao: WebGLVertexArrayObject | null = null
   private buf: WebGLBuffer | null = null
   private u: Record<string, WebGLUniformLocation | null> = {}
 
+  /** Starts compiling in the background (see glCompile.ts); nothing blocks. */
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl
-    this.ok = this.init()
+    this.pending = startProgram(gl, 'star', VERT, fragSrc, (p) => gl.bindAttribLocation(p, 0, 'aPos'))
+    if (!this.pending) this.ok = false
   }
 
-  private compile(type: number, src: string): WebGLShader | null {
-    const gl = this.gl
-    const sh = gl.createShader(type)
-    if (!sh) return null
-    gl.shaderSource(sh, src)
-    gl.compileShader(sh)
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-      console.error('StarLayer shader error:', gl.getShaderInfoLog(sh))
-      gl.deleteShader(sh)
-      return null
-    }
-    return sh
+  /** Finishes set-up once the background compile is done. Returns true when the layer is ready to draw. */
+  poll(): boolean {
+    if (this.ready) return true
+    if (!this.ok || !this.pending || !programsDone(this.gl, [this.pending])) return false
+    const pending = this.pending
+    this.pending = null
+    this.ok = this.init(finishProgram(this.gl, pending, 'StarLayer'))
+    this.ready = this.ok
+    return this.ready
   }
 
-  private init(): boolean {
+  private init(prog: WebGLProgram | null): boolean {
     const gl = this.gl
-    const vs = this.compile(gl.VERTEX_SHADER, VERT)
-    const fs = this.compile(gl.FRAGMENT_SHADER, fragSrc)
-    if (!vs || !fs) {
-      if (vs) gl.deleteShader(vs)
-      if (fs) gl.deleteShader(fs)
-      return false
-    }
-    const prog = gl.createProgram()
     if (!prog) return false
-    gl.attachShader(prog, vs)
-    gl.attachShader(prog, fs)
-    gl.bindAttribLocation(prog, 0, 'aPos')
-    gl.linkProgram(prog)
-    gl.deleteShader(vs)
-    gl.deleteShader(fs)
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error('StarLayer link error:', gl.getProgramInfoLog(prog))
-      gl.deleteProgram(prog)
-      return false
-    }
     this.program = prog
     for (const n of ['uRes', 'uCenter', 'uRadiusPx', 'uTime', 'uIntensity', 'uMask', 'uMaskOn', 'uStretch'])
       this.u[n] = gl.getUniformLocation(prog, n)
@@ -122,7 +106,7 @@ export class StarLayer {
 
   draw(p: StarDrawParams): void {
     const gl = this.gl
-    if (!this.ok || !this.program || !(p.radiusPx > 0) || !(p.width > 0) || !(p.height > 0)) return
+    if (!this.ready || !this.program || !(p.radiusPx > 0) || !(p.width > 0) || !(p.height > 0)) return
     if (gl.isContextLost()) return // nothing has been touched yet, so there is nothing to restore
 
     // Remember the state we change (one read each per draw). Stencil, scissor and stencil func are never
@@ -166,6 +150,11 @@ export class StarLayer {
 
   dispose(): void {
     const gl = this.gl
+    if (this.pending) {
+      for (const sh of this.pending.shaders) gl.deleteShader(sh)
+      gl.deleteProgram(this.pending.program)
+      this.pending = null
+    }
     if (this.program) gl.deleteProgram(this.program)
     if (this.vao) gl.deleteVertexArray(this.vao)
     if (this.buf) gl.deleteBuffer(this.buf)

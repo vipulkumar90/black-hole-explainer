@@ -14,6 +14,7 @@
  */
 
 import type { Orbit } from '../camera'
+import { finishProgram, programsDone, startProgram, type PendingProgram } from '../glCompile'
 import { STAR_RADIUS as STAR_R, cameraBasis, shadowImpact } from '../starPlacement'
 import type { View } from '../view'
 import { makeBender } from './bendTable'
@@ -414,8 +415,11 @@ void main() {
 }`
 
 export class ParticleLayer {
-  /** False if the shaders failed; draw() then does nothing. */
-  readonly ok: boolean
+  /** False once the sprite shader has failed; draw() then does nothing. */
+  ok = true
+  /** True once the shaders have compiled and the layer can draw. Call poll() each frame until it is. */
+  ready = false
+  private pending: (PendingProgram | null)[] = []
   /** The instance buffer the caller fills with buildInstances() and passes to draw(). */
   readonly data = new Float32Array(MAX_PARTICLES * STRIDE)
   private gl: WebGL2RenderingContext
@@ -436,53 +440,42 @@ export class ParticleLayer {
   private float = false // the target holds 16-bit floats (else 8-bit with headroom)
   private densityOk = true
 
+  /** Starts compiling the three programs in the background (see glCompile.ts); nothing blocks. */
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl
-    this.ok = this.init()
+    this.pending = [
+      startProgram(gl, 'sprite', VERT, FRAG_SPRITE),
+      startProgram(gl, 'splat', VERT, FRAG_SPLAT),
+      startProgram(gl, 'resolve', VERT_FULL, FRAG_RESOLVE),
+    ]
+    if (!this.pending[0]) this.ok = false // sprites are required; splat and resolve are optional
   }
 
-  private build(vsSrc: string, fsSrc: string, name: string): WebGLProgram | null {
-    const gl = this.gl
-    const compile = (type: number, src: string) => {
-      const sh = gl.createShader(type)
-      if (!sh) return null
-      gl.shaderSource(sh, src)
-      gl.compileShader(sh)
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        console.error(`ParticleLayer ${name} shader error:`, gl.getShaderInfoLog(sh))
-        gl.deleteShader(sh)
-        return null
-      }
-      return sh
-    }
-    const vs = compile(gl.VERTEX_SHADER, vsSrc)
-    const fs = compile(gl.FRAGMENT_SHADER, fsSrc)
-    if (!vs || !fs) {
-      if (vs) gl.deleteShader(vs)
-      if (fs) gl.deleteShader(fs)
-      return null
-    }
-    const prog = gl.createProgram()
-    if (!prog) return null
-    gl.attachShader(prog, vs)
-    gl.attachShader(prog, fs)
-    gl.linkProgram(prog)
-    gl.deleteShader(vs)
-    gl.deleteShader(fs)
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error(`ParticleLayer ${name} link error:`, gl.getProgramInfoLog(prog))
-      gl.deleteProgram(prog)
-      return null
-    }
-    return prog
+  /** Finishes set-up once the background compile is done. Returns true when the layer is ready to draw. */
+  poll(): boolean {
+    if (this.ready) return true
+    if (!this.ok || !programsDone(this.gl, this.pending)) return false
+    const [sprite, splat, resolve] = this.pending
+    this.pending = []
+    this.ok = this.init(
+      sprite ? finishProgram(this.gl, sprite, 'ParticleLayer') : null,
+      splat ? finishProgram(this.gl, splat, 'ParticleLayer') : null,
+      resolve ? finishProgram(this.gl, resolve, 'ParticleLayer') : null,
+    )
+    this.ready = this.ok
+    return this.ready
   }
 
-  private init(): boolean {
+  private init(sprite: WebGLProgram | null, splat: WebGLProgram | null, resolve: WebGLProgram | null): boolean {
     const gl = this.gl
-    this.sprite = this.build(VERT, FRAG_SPRITE, 'sprite')
-    if (!this.sprite) return false
-    this.splat = this.build(VERT, FRAG_SPLAT, 'splat')
-    this.resolve = this.build(VERT_FULL, FRAG_RESOLVE, 'resolve')
+    this.sprite = sprite
+    this.splat = splat
+    this.resolve = resolve
+    if (!this.sprite) {
+      for (const p of [splat, resolve]) if (p) gl.deleteProgram(p)
+      this.splat = this.resolve = null
+      return false
+    }
     if (!this.splat || !this.resolve) this.densityOk = false // sprites alone still work
     for (const n of ['uRes', 'uScale', 'uRadiusMul', 'uSparkAll', 'uMask', 'uIntensity'])
       this.us[n] = gl.getUniformLocation(this.sprite, n)
@@ -581,7 +574,7 @@ export class ParticleLayer {
     time = 0,
   ) {
     const gl = this.gl
-    if (!this.ok || !this.sprite || count <= 0 || gl.isContextLost()) return
+    if (!this.ready || !this.sprite || count <= 0 || gl.isContextLost()) return
     const prevProg = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null
     const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null
     const prevBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer | null
@@ -667,6 +660,12 @@ export class ParticleLayer {
 
   dispose() {
     const gl = this.gl
+    for (const p of this.pending) {
+      if (!p) continue
+      for (const sh of p.shaders) gl.deleteShader(sh)
+      gl.deleteProgram(p.program)
+    }
+    this.pending = []
     for (const p of [this.sprite, this.splat, this.resolve]) if (p) gl.deleteProgram(p)
     if (this.vao) gl.deleteVertexArray(this.vao)
     if (this.corner) gl.deleteBuffer(this.corner)

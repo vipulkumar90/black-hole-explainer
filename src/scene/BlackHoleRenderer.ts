@@ -387,6 +387,31 @@ export class BlackHoleRenderer {
   }
 
   /**
+   * Starts compiling the gas shaders (once). They compile in the background (glCompile.ts), so this never blocks; the
+   * layer draws once it is ready, and a failed shader just means no gas.
+   */
+  private ensureParticles() {
+    if (this.particles || this.particlesTried) return
+    this.particlesTried = true
+    try {
+      this.particles = new ParticleLayer(this.gl)
+    } catch (e) {
+      console.warn('[black hole] particle layer unavailable', e)
+    }
+  }
+
+  /** The same for the star disc. */
+  private ensureStar() {
+    if (this.starLayer || this.starTried) return
+    this.starTried = true
+    try {
+      this.starLayer = new StarLayer(this.gl)
+    } catch (e) {
+      console.warn('[black hole] star layer unavailable', e)
+    }
+  }
+
+  /**
    * Start the "Feed it a star" effect (or, under reduced motion, step to the next still picture: the stills are
    * STAR_STILLS, and after the last one the effect clears). Starting again while it runs restarts it.
    */
@@ -394,6 +419,8 @@ export class BlackHoleRenderer {
     if (this.opts.reducedMotion) {
       this.stillIdx++
       if (this.stillIdx >= STAR_STILLS.length) return this.stopStar(true)
+      this.ensureParticles() // start the shader compiles now so the still is not delayed by them
+      this.ensureStar()
       const ctl = (this.tde ??= new TdeController())
       const idx = this.stillIdx
       this.setStarPhase('approach') // the button and caption react at once; the picture follows when the still is ready
@@ -405,6 +432,8 @@ export class BlackHoleRenderer {
       })
       return
     }
+    this.ensureParticles() // compile the gas and star shaders now, in the background, while the simulation precomputes
+    this.ensureStar()
     this.tde?.dispose() // a restart: the previous controller (and its worker) goes first
     this.frame = null // and its picture, at once
     this.tde = new TdeController()
@@ -672,7 +701,6 @@ export class BlackHoleRenderer {
     const v = this.view
     const f = this.frame
     if (!v || !f) return
-    const gl = this.gl
     const k = w / this.cssW // render px per CSS px
     const o: BuildOptions = {
       orbit: this.orbit,
@@ -687,15 +715,7 @@ export class BlackHoleRenderer {
     }
     const holeX = v.cx * k + jx
     const holeY = (this.cssH - v.cy) * k + jy
-    if (!this.particles && !this.particlesTried) {
-      this.particlesTried = true // compile once, on first use (a failed shader just means no gas)
-      try {
-        const layer = new ParticleLayer(gl)
-        this.particles = layer.ok ? layer : null
-      } catch (e) {
-        console.warn('[black hole] particle layer unavailable', e)
-      }
-    }
+    this.ensureParticles()
     // The star's disc goes first, so the gas is drawn over it. It stays a sphere (a circle on screen) the whole time and
     // only shrinks: radius = R0 * (bound mass)^(1/3), the frame's own number when the simulation provides it. It dims
     // only when almost nothing is left of it.
@@ -703,11 +723,11 @@ export class BlackHoleRenderer {
     const frac = Math.min(1, Math.max(0, x.starRadiusFraction ?? Math.cbrt(f.bound)))
     const body = smoothstep(0, 0.04, frac) // the radius itself shrinks to nothing; this only avoids a speck at the very end
     if (body > 0.01 && frac > 0.01) this.drawStarBody(t, w, h, jx, jy, f.centre, body, STAR_RADIUS * frac)
-    if (this.particles) {
+    if (this.particles?.poll()) {
       const count = buildInstances(f, o, this.particles.data)
       const rad = shadowRadiusPx(o)
       this.particles.draw(count, w, h, { cx: holeX, cy: holeY, r: rad, soft: Math.max(2, 0.35 * rad) }, 1, t)
-    }
+    } else if (this.particles?.ok) this.requestDraw() // still compiling: a paused or still scene redraws when it is ready
   }
 
   /**
@@ -729,18 +749,12 @@ export class BlackHoleRenderer {
   ) {
     const v = this.view
     if (!v) return
-    const gl = this.gl
-    if (!this.starLayer && !this.starTried) {
-      this.starTried = true // compile once, on first use (a failed shader just means no star)
-      try {
-        const layer = new StarLayer(gl)
-        this.starLayer = layer.ok ? layer : null
-      } catch (e) {
-        console.warn('[black hole] star layer unavailable', e)
-      }
-    }
+    this.ensureStar()
     const layer = this.starLayer
-    if (!layer) return
+    if (!layer?.poll()) {
+      if (layer?.ok) this.requestDraw() // still compiling in the background: a paused or still scene redraws when ready
+      return
+    }
     const d = projectStar(this.orbit, v, centre as [number, number, number], radiusRs, this.cssH)
     if (!d) return // behind the camera
     opacity *= smoothstep(10, 20, d.depth) // the ghost of the star swinging close to the camera fades away
