@@ -23,7 +23,7 @@ The gas moving toward you looks brighter (Doppler beaming), and a thin photon ri
 - Spaghettification, real black holes (Sgr A*, M87*, GW150914), Hawking radiation, and common myths
 - A **Lab** of small experiments: a **light-ray lab** (aim rays and fire a beam past a black hole: which escape, loop or are swallowed), an **Einstein ring** toy (line a galaxy up behind a lens), **two black holes merge** (hear and see a chirp like LIGO's GW150914), a **scale ladder** (horizon size from planet to giant) and **spin and the shadow** (the exact outline of a spinning black hole's shadow)
 - Tap-for-definition glossary terms, a 9-question **quiz**, and a **sources and credits** page (what is measured, what is simplified)
-- A free **sandbox** to fly around the black hole, turn gravity's grip on light up and down, and **feed it a star** (watch a Sun-like star circle the hole, get eaten through a stream of gas over four close passes, and vanish)
+- A free **sandbox** to fly around the black hole, turn gravity's grip on light up and down, and **feed it a star** (watch a star stretch into a teardrop, tear into a long glowing ribbon, crash into itself and settle into the disk)
 
 | Light-ray lab | Einstein ring | Merger chirp |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Open **Sandbox** in the top bar to get the black hole to yourself:
 - The **Light bending** slider scales how strongly gravity bends light. At 0% light travels straight: the disk
   is a flat ring and the shadow shrinks to the real event horizon. Turn it up and the far side lifts over the top;
   past about two thirds, light can orbit and the photon ring appears.
-- **Feed it a star** shows an animated, Sun-like star (a procedural surface with granulation, limb darkening and prominences) that appears only while the effect runs. It is a particle simulation of a star on a tight orbit being eaten over four close passes: a narrow stream of gas leaves the side facing the hole, the star shrinks until it is gone, most of the gas falls in and the rest melts into the disk. The hole's gravity, the star's own gravity and the tides are computed; the gas release, collisions, heating, the tightening orbit and the star's heavy mass are made up, and time is sped up. It resembles the repeating partial disruptions seen in nature. The star is a scale model (about 1.5 times the shadow's size), not to scale, and exists only while this runs.
+- **Feed it a star** plays a 37-second show made from a recorded gas simulation: one violent tear, a ribbon that wraps round the hole and hits itself, and a disk that flares as it is fed. Star and gas are drawn inside the ray tracer, so both are truly bent and doubled by the hole's gravity. The camera moves with the show until you touch it. The star is about five times as wide as the black shadow. It is a model: the star is far too heavy next to its hole, and time is sped up.
 - **Save a picture** downloads a PNG at phone-wallpaper, wide or square size, made on demand at full quality.
 - **Picture quality** (Auto / High) and **Look** (Real / Cinematic), both remembered. Auto draws at your screen's native sharpness and eases detail while you move; High adds a 2×2 jittered redraw once the view is still, plus a gentle bloom and sharpen pass, at the cost of battery. Cinematic is the film-style even glow, not the real Doppler brightness asymmetry.
 - An optional **soft hum** (off by default, remembered; space itself is silent, so it is made up) rises as you move the camera.
@@ -50,15 +50,17 @@ Available in **English and 日本語**, in **light and dark** mode, and built fo
 desktop** with touch controls (drag to orbit, pinch to zoom).
 
 ## How "Feed it a star" works
-- `physics/tdeSim.ts` is a small particle simulation (about 9,000 particles, 4,500 on weak devices) with Paczyński-Wiita gravity, leapfrog integration and mean-field self-gravity for the star. It runs in a Web Worker (with a main-thread fallback) and is checked against known results: the Rees energy spread of tidal debris and an approximately t^(-5/3) fallback rate in the one-pass version.
-- `src/scene/tde/` turns it into a 30-second show with slow motion at each close pass, maps it into the scene (the orbit lies in the disk's plane, turning the same way as the disk) and draws the gas as a soft density field, bent by the hole's gravity using a light-bending lookup table built from the same physics as the shader.
-- Reduced-motion users get a "Next step" series of still pictures from the same simulation, computed off the main thread.
-- **Exact:** the hole's gravity, the star's own gravity, the tides. **Made up:** the funnel release of gas, the orbit tightening each pass, gas collisions and heating, and a star much heavier than a real one relative to the hole. Time is sped up. The page says this in both languages.
+![Four moments of the show: a giant star stretched beside the black hole, torn into a ribbon of gas, the ribbon winding round and hitting itself, and the bright disk it leaves](docs/star-show.jpg)
+
+- `src/physics/tdeSph.ts` is a small gas simulation (smoothed particle hydrodynamics) with Paczyński-Wiita gravity for the hole, the star's own gravity, pressure and shocks. Tests check that a lone star stays in balance, and that angular momentum is conserved and energy never grows while the star is torn.
+- It is too slow to run live, so `node scripts/bake-tde.mjs` records it once (10,000 particles, about 15 to 20 minutes) into `src/assets/tde.bin`, 3.7 MB, which is downloaded on the first press. A gravity tree (Barnes-Hut) and separate short steps for the hole's pull keep that affordable. The particles act as guides: the GPU draws a soft body and three fine strands for each, 40,000 streaks in all.
+- `src/scene/tde/` plays the recording back: the GPU paints the gas into a map seen from above, and a second copy of the scene shader reads that map along each bent light ray. The other pages never load any of it.
+- Visitors who prefer reduced motion step through five still pictures instead.
+- **Computed:** gravity, gas pressure, shocks, light bending, Doppler shift. **Made up:** the star's weight, a tight orbit, colours, the fine strands in the gas, and a drag that makes the gas sink in quickly. The usual disk is faded out so the star can be seen. The page says this in both languages.
 
 ## Known limits and what is next
-- The star is a flat, textured disc: its surface does not churn or change as it is eaten, and the stream reads as a bright plume and soft cloud more than a long curling ribbon. A 3D volumetric star, a real tidal teardrop shape and a denser funnel are the top wishes.
-- The simulation leans on several modelled stand-ins; a real hydro step, a realistic mass ratio and black hole spin are future work.
-- Performance was tested with software rendering only: frame time on a real GPU and on phones still needs a check.
+- "Feed it a star" is a scale model: a realistic mass ratio, half of the gas escaping, and black hole spin are future work.
+- The show has not been timed on a wide range of phones yet.
 - The black hole in the live scene is non-rotating (spin appears in the Lab's shadow outline only).
 
 ## Tech
@@ -77,13 +79,11 @@ src/
 │   ├── blackhole.frag.glsl   GPU shader: traces each pixel's light ray around the black hole (anti-aliased edges, streaks, film look)
 │   ├── BlackHoleRenderer.ts  WebGL2 setup, animation loop, adaptive quality, pause/resume, context loss, photo snapshot
 │   ├── postfx.ts, quality.ts bloom and sharpen pass; pure quality helpers (render scale, refinement guard)
-│   ├── StarLayer.ts, star.frag.glsl, starLook.ts   the procedural Sun-like star (granulation, limb darkening, prominences)
-│   ├── starFeed.ts           phases, cross-fades and disk glow for "Feed it a star"
-│   ├── tde/                  the tidal-disruption show: Web Worker simulation, schedule, mapping, particle layer, light-bending table
+│   ├── tde/                  the "Feed it a star" show: recording format and loading, timeline and camera, gas map
 │   ├── camera.ts             orbit camera math (limits, zoom, smooth easing), unit-tested
 │   ├── useOrbitControls.ts   drag / pinch / wheel / keyboard controls for the sandbox
 │   └── view.ts               camera framing shared by the shader and the HTML callouts
-├── physics/               pure, unit-tested formulas (horizon, time dilation, tides, Hawking, light rays, lensing, chirp, Kerr shadow, the tdeSim tidal-disruption simulation…)
+├── physics/               pure, unit-tested formulas (horizon, time dilation, tides, Hawking, light rays, lensing, chirp, Kerr shadow, the tdeSph gas simulation…)
 ├── content/               chapter order and scene states, the quiz, cited facts and sources
 ├── locales/               all text, in English (en.json) and Japanese (ja.json)
 ├── i18n/, theme/, hooks/  language setup, light/dark theme, active-chapter tracking

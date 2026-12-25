@@ -18,10 +18,11 @@ import { readHum, useSoftSound } from '../hooks/useSoftSound'
 import { REAL_BLACK_HOLES } from '../content/facts'
 import { M_SUN } from '../physics/constants'
 import { tidalRadiusInHorizons } from '../physics/tidal'
-import type { TdePhase } from '../scene/tde/phase'
+import type { StarEnd } from '../scene/BlackHoleRenderer'
+import { showCamera, type StarPhase } from '../scene/tde/starShow'
 import { useRenderPrefs } from '../hooks/useRenderPrefs'
 import { useMediaQuery } from '../hooks/useMediaQuery'
-import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
+import { DEFAULT_ORBIT, clampOrbit, type Orbit } from '../scene/camera'
 import { gravityStage } from '../scene/gravityStage'
 import { useOrbitControls } from '../scene/useOrbitControls'
 import '../styles/controls.css'
@@ -55,15 +56,11 @@ export function SandboxPage() {
   const sheetId = useId()
   const scene = useRef<SceneHandle>(null)
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const [starPhase, setStarPhase] = useState<TdePhase | null>(null)
+  const [starPhase, setStarPhase] = useState<StarPhase | null>(null)
   const [hasGl, setHasGl] = useState(true) // false: only the static fallback drawing is shown, so there is nothing to feed
-  const [starDone, setStarDone] = useState(false) // a run has finished: show what the example means
-  const showHonest = starPhase !== null || starDone
-  const onStarPhase = (p: TdePhase | null, finished: boolean) => {
-    setStarPhase(p)
-    if (p === 'approach') setStarDone(false) // a new run: forget the last result
-    if (finished) setStarDone(true) // only a run that went to the end explains itself (not Stop or scrolling away)
-  }
+  const [starEnd, setStarEnd] = useState<StarEnd | null>(null) // how the last run ended: explains itself, or says it failed
+  const showHonest = starPhase !== null || starEnd === 'finished'
+  const cameraBefore = useRef<Orbit | null>(null) // where the show took the camera from; null once the visitor moved it
 
   // Optional starting values from the URL (used for screenshots); otherwise the story's view.
   const initial = useMemo<Orbit>(() => {
@@ -76,7 +73,28 @@ export function SandboxPage() {
   })
 
   const { quality, look, setQuality, setLook } = useRenderPrefs()
-  const { orbit, reset, interacted } = useOrbitControls(stage, initial)
+  const takeCamera = () => {
+    cameraBefore.current = null
+    scene.current?.setGlide(false)
+  }
+  const { orbit, setOrbit, reset, interacted } = useOrbitControls(stage, initial, takeCamera)
+  // The show lifts the camera so the ribbon is seen from above, and puts it back afterwards (unless the visitor moved it).
+  const onStarPhase = (p: StarPhase | null, end?: StarEnd) => {
+    setStarPhase(p)
+    setStarEnd(end ?? null)
+    if (!p) setOrbit((o) => clampOrbit(o)) // the show may have stood further back than visitors can
+    if (!cameraBefore.current) return
+    scene.current?.setGlide(true)
+    if (p) setOrbit(showCamera(p, sheet))
+    else {
+      setOrbit(cameraBefore.current)
+      cameraBefore.current = null
+    }
+  }
+  const feedStar = () => {
+    if (starPhase === null) cameraBefore.current = orbit
+    scene.current?.feedStar()
+  }
   const [hum, setHum] = useState(readHum)
   useSoftSound(orbit, hum)
   const coarse = useMemo(() => matchMedia('(pointer: coarse)').matches, [])
@@ -138,28 +156,26 @@ export function SandboxPage() {
           <button
             type="button"
             className="sandbox__star-btn"
-            onClick={() => {
-              setStarDone(false) // starting or stopping: no old result text
-              if (starPhase !== null && !reduced) {
-                scene.current?.stopStar()
-              } else {
-                scene.current?.feedStar()
-                // Flip to Stop at once (the first frame can take a moment), so a second click stops instead of restarting
-                if (!reduced) setStarPhase('approach')
-              }
-            }}
+            onClick={() => (starPhase !== null && !reduced ? scene.current?.stopStar() : feedStar())}
           >
             {t(starPhase === null ? 'sandbox.star.start' : reduced ? 'sandbox.star.next' : 'sandbox.star.stop')}
           </button>
           <p className="sandbox__star-note" aria-live="polite">
-            {starDone || starPhase === 'done'
-              ? t('sandbox.star.result', { n: Math.round(TEAR_RADIUS) })
-              : starPhase !== null
-                ? t(`sandbox.star.phase.${starPhase}`)
-                : ''}
+            {starPhase !== null
+              ? t(`sandbox.star.phase.${starPhase}`)
+              : starEnd === 'finished'
+                ? t('sandbox.star.result', { n: Math.round(TEAR_RADIUS) })
+                : starEnd === 'failed'
+                  ? t('sandbox.star.failed')
+                  : ''}
           </p>
-          {/* Wide layout: what is exact and what is modelled sits under the caption while it runs and after */}
-          {!sheet && showHonest && <p className="sandbox__star-honest">{t('sandbox.star.honest')}</p>}
+          {/* Wide layout: what is computed and what is made up is one click away, so it never covers the show */}
+          {!sheet && showHonest && (
+            <details className="sandbox__star-honest">
+              <summary>{t('sandbox.star.honestTitle')}</summary>
+              <p>{t('sandbox.star.honest')}</p>
+            </details>
+          )}
         </div>
       </div>
 
@@ -221,7 +237,7 @@ export function SandboxPage() {
 
           {/* Phone layout: the long note lives in the sheet, so it never covers the picture */}
           {sheet && showHonest && <p className="sandbox__star-honest is-sheet">{t('sandbox.star.honest')}</p>}
-          <button type="button" className="sandbox__reset" onClick={() => (reset(), setGravity(1))}>
+          <button type="button" className="sandbox__reset" onClick={() => (takeCamera(), reset(), setGravity(1))}>
             {t('sandbox.reset')}
           </button>
           {hasGl && <RenderPrefs quality={quality} look={look} onQuality={setQuality} onLook={setLook} />}

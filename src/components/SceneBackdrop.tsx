@@ -11,16 +11,17 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BlackHoleRenderer } from '../scene/BlackHoleRenderer'
+import { BlackHoleRenderer, type StarListener } from '../scene/BlackHoleRenderer'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
 import { useMediaQuery } from '../hooks/useMediaQuery'
-import type { TdePhase } from '../scene/tde/phase'
 import { PLATE_BREAKPOINT, computeView, project, type SceneVariant, type View } from '../scene/view'
 
 /** What a parent can ask the scene to do (sandbox: the "Feed it a star" effect). */
 export type SceneHandle = {
   feedStar: () => void
   stopStar: () => void
+  /** True: the camera glides slowly to its next target (the star show's own move). False: it answers at once. */
+  setGlide: (on: boolean) => void
   /** A PNG of the current view at an exact size (null if it could not be made). */
   snapshot: (width: number, height: number) => Promise<Blob | null>
   /** Picture quality: 'auto' adapts to the device, 'high' is sharper and redraws detail when still. */
@@ -66,8 +67,8 @@ type Props = {
   peek?: boolean
   /** Filled with the scene's controls once it is running (null again when it is torn down). */
   handleRef?: RefObject<SceneHandle | null>
-  /** Sandbox: told the star effect's phase while it runs, and null when it ends. */
-  onStarPhase?: (phase: TdePhase | null, finished: boolean) => void
+  /** Sandbox: told the star show's phase while it runs, and null (and how it ended) when it is over. */
+  onStarPhase?: StarListener
   /** Told whether the live WebGL picture is running (false: the static drawing is shown instead). */
   onWebgl?: (ok: boolean) => void
   /** Sandbox: picture quality and look (story keeps the defaults). */
@@ -172,11 +173,12 @@ export function SceneBackdrop({
     rendererRef.current = renderer
     ;(renderer as QualityApi).setQuality?.(qualityRef.current)
     ;(renderer as QualityApi).setCinema?.(cinemaRef.current)
-    renderer.setStarListener((p, finished) => starPhaseRef.current?.(p, finished))
+    if (starPhaseRef.current) renderer.setStarListener((p, end) => starPhaseRef.current?.(p, end))
     if (handleRef)
       handleRef.current = {
         feedStar: () => renderer.feedStar(),
         stopStar: () => renderer.stopStar(),
+        setGlide: (on) => renderer.setGlide(on),
         snapshot: (w, h) => renderer.snapshot(w, h),
         setQuality: (q) => (renderer as QualityApi).setQuality?.(q),
         setCinema: (v) => (renderer as QualityApi).setCinema?.(v),
@@ -219,7 +221,7 @@ export function SceneBackdrop({
       document.removeEventListener('visibilitychange', sync)
       rendererRef.current = null
       if (handleRef) handleRef.current = null
-      starPhaseRef.current?.(null, false) // the effect dies with the renderer (e.g. reduced motion was toggled mid-run)
+      starPhaseRef.current?.(null, 'stopped') // the effect dies with the renderer (e.g. reduced motion was toggled mid-run)
       syncRef.current = () => {}
       measureRef.current = () => {}
       renderer.dispose()

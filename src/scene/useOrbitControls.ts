@@ -11,7 +11,16 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { DEFAULT_ORBIT, capWheelFactor, clampOrbit, orbitFromDrag, wheelZoomFactor, zoomBy, type Orbit } from './camera'
+import {
+  DEFAULT_ORBIT,
+  capWheelFactor,
+  clampOrbit,
+  farthest,
+  orbitFromDrag,
+  wheelZoomFactor,
+  zoomBy,
+  type Orbit,
+} from './camera'
 
 const DOUBLE_TAP_MS = 300 // max gap between two taps
 const TAP_MS = 250 // a press longer than this is a hold or a drag, not a tap
@@ -20,7 +29,16 @@ const DOUBLE_TAP_PX = 24 // the two taps must land this close together
 const KEY_ROTATE = 0.08 // rad per arrow press
 const KEY_ZOOM = 0.88
 
-export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: Orbit = DEFAULT_ORBIT) {
+export function useOrbitControls(
+  stage: RefObject<HTMLElement | null>,
+  initial: Orbit = DEFAULT_ORBIT,
+  /** Called whenever the visitor moves the camera by hand. */
+  onTouch?: () => void,
+) {
+  const onTouchRef = useRef(onTouch)
+  useEffect(() => {
+    onTouchRef.current = onTouch
+  }, [onTouch])
   const [orbit, setOrbit] = useState<Orbit>(() => clampOrbit(initial))
   const [interacted, setInteracted] = useState(false)
   const reset = useCallback(() => setOrbit({ ...DEFAULT_ORBIT }), [])
@@ -35,7 +53,10 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
   useEffect(() => {
     const el = stage.current
     if (!el) return
-    const touched = () => setInteracted(true)
+    const touched = () => {
+      setInteracted(true)
+      onTouchRef.current?.()
+    }
 
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return // left button only
@@ -121,7 +142,7 @@ export function useOrbitControls(stage: RefObject<HTMLElement | null>, initial: 
       const f = step[e.key]
       if (!f) return
       e.preventDefault() // arrows would otherwise scroll the page
-      setOrbit((o) => clampOrbit(f(o)))
+      setOrbit((o) => clampOrbit(f(o), farthest(o)))
       touched()
     }
 

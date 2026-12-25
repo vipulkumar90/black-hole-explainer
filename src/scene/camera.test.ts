@@ -10,6 +10,7 @@ import {
   DIST_MAX,
   DIST_MIN,
   EL_LIMIT,
+  glideTowards,
   orbitFromDrag,
   wheelZoomFactor,
   WHEEL_MAX_STEP,
@@ -137,5 +138,41 @@ describe('wheel zoom (one notch must be a small step on every device)', () => {
     expect(o.dist).toBe(DIST_MIN)
     for (let i = 0; i < 500; i++) o = zoomBy(o, capWheelFactor(wheelZoomFactor(300)))
     expect(o.dist).toBe(DIST_MAX)
+  })
+})
+
+describe('the slow camera glide of the star show', () => {
+  const from: Orbit = { az: 3, el: 0.1, dist: 20 }
+  const to: Orbit = { az: -3, el: 0.6, dist: 40 }
+  const run = (fps: number, seconds: number) => {
+    let s = { orbit: from, vel: { az: 0, el: 0, dist: 0 } }
+    const path = [s.orbit]
+    for (let i = 0; i < fps * seconds; i++) {
+      s = glideTowards(s.orbit, to, s.vel, 1 / fps, 0.8)
+      path.push(s.orbit)
+    }
+    return path
+  }
+  it('arrives without overshooting, and takes the short way round', () => {
+    const path = run(60, 15)
+    expect(orbitsClose(path[path.length - 1], to, 1e-2)).toBe(true)
+    expect(Math.max(...path.map((o) => o.dist))).toBeLessThanOrEqual(to.dist)
+    expect(Math.min(...path.map((o) => Math.abs(o.az)))).toBeGreaterThan(2.9)
+  })
+  it('is the same move at any frame rate', () => {
+    expect(run(30, 3)[90].dist).toBeCloseTo(run(60, 3)[180].dist, 6)
+  })
+  it('starts and changes direction without a jerk', () => {
+    const first = glideTowards(from, to, { az: 0, el: 0, dist: 0 }, 1 / 60, 0.8)
+    expect(first.orbit.dist - from.dist).toBeLessThan(0.01)
+    const turned = glideTowards(from, { ...to, dist: 5 }, { az: 0, el: 0, dist: 6 }, 1 / 60, 0.8)
+    expect(turned.orbit.dist).toBeGreaterThan(from.dist) // still carried onward for a moment
+  })
+
+  it('taking over from the star show, further back than the usual limit, does not jump closer', () => {
+    const far = { az: 0, el: 0.4, dist: 92 }
+    expect(orbitFromDrag(far, 10, 0).dist).toBe(92)
+    expect(zoomBy(far, 1.1).dist).toBe(92)
+    expect(zoomBy(far, 0.9).dist).toBeCloseTo(82.8)
   })
 })

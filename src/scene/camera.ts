@@ -27,26 +27,29 @@ export function wrapAngle(a: number): number {
 }
 
 /** Keep an orbit inside the allowed range. Non-finite values fall back to the default. */
-export function clampOrbit(o: Orbit): Orbit {
+export function clampOrbit(o: Orbit, distMax = DIST_MAX): Orbit {
   return {
     az: Number.isFinite(o.az) ? wrapAngle(o.az) : DEFAULT_ORBIT.az,
     el: Number.isFinite(o.el) ? clamp(o.el, -EL_LIMIT, EL_LIMIT) : DEFAULT_ORBIT.el,
-    dist: Number.isFinite(o.dist) ? clamp(o.dist, DIST_MIN, DIST_MAX) : DEFAULT_ORBIT.dist,
+    dist: Number.isFinite(o.dist) ? clamp(o.dist, DIST_MIN, distMax) : DEFAULT_ORBIT.dist,
   }
 }
+
+/** The star show stands further back than visitors can go. Taking over from there must not jump: only closer is allowed. */
+export const farthest = (o: Orbit) => Math.max(DIST_MAX, o.dist)
 
 /**
  * Drag → orbit. Dragging right moves the camera to the left around the hole (the scene turns with your finger);
  * dragging up moves the camera down (you look up from below the disk). `radPerPx` sets the sensitivity.
  */
 export function orbitFromDrag(o: Orbit, dxPx: number, dyPx: number, radPerPx = 0.006): Orbit {
-  return clampOrbit({ az: o.az - dxPx * radPerPx, el: o.el + dyPx * radPerPx, dist: o.dist })
+  return clampOrbit({ az: o.az - dxPx * radPerPx, el: o.el + dyPx * radPerPx, dist: o.dist }, farthest(o))
 }
 
 /** Zoom by a factor: < 1 moves closer, > 1 moves away. */
 export function zoomBy(o: Orbit, factor: number): Orbit {
-  if (!(factor > 0) || !Number.isFinite(factor)) return clampOrbit(o)
-  return clampOrbit({ ...o, dist: o.dist * factor })
+  if (!(factor > 0) || !Number.isFinite(factor)) return clampOrbit(o, farthest(o))
+  return clampOrbit({ ...o, dist: o.dist * factor }, farthest(o))
 }
 
 /** One wheel "notch" in pixels. Browsers report ~100 on Windows/Linux, 120 on some mice, 3 lines in Firefox. */
@@ -86,6 +89,26 @@ export function stepTowards(current: Orbit, target: Orbit, dt: number, k = 10): 
     az: wrapAngle(current.az + wrapAngle(target.az - current.az) * f),
     el: current.el + (target.el - current.el) * f,
     dist: current.dist + (target.dist - current.dist) * f,
+  }
+}
+
+/**
+ * A slow camera move for the star show: a spring without overshoot (`rate` in 1/s) that carries its speed `vel` along,
+ * so a new target bends the path instead of jerking it. Exact for any frame time.
+ */
+export function glideTowards(current: Orbit, target: Orbit, vel: Orbit, dt: number, rate: number) {
+  const t = Math.min(Math.max(dt, 0), 0.1)
+  const e = Math.exp(-rate * t)
+  const axis = (off: number, v: number) => {
+    const push = (v + rate * off) * t
+    return { move: (off + push) * e - off, v: (v - rate * push) * e }
+  }
+  const az = axis(wrapAngle(current.az - target.az), vel.az)
+  const el = axis(current.el - target.el, vel.el)
+  const dist = axis(current.dist - target.dist, vel.dist)
+  return {
+    orbit: { az: wrapAngle(current.az + az.move), el: current.el + el.move, dist: current.dist + dist.move },
+    vel: { az: az.v, el: el.v, dist: dist.v },
   }
 }
 

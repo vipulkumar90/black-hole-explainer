@@ -8,23 +8,22 @@
  *  - the animation loop, with a 30 fps cap on touch devices to save battery
  *  - the camera: callers set a *target* orbit; each frame eases toward it (see camera.ts)
  *  - the "quality governor", which lowers render resolution when frames are slow and raises it back
- *  - the optional "Feed it a star" effect (feedStar): runs a TdeController (the particle simulation) and draws its gas
- *    as glow sprites (tde/ParticleLayer) plus the star's own disc (StarLayer) while the star is still whole
+ *  - the optional "Feed it a star" show (feedStar): plays a recorded gas simulation (tde/) through a second copy of the
+ *    scene shader that also ray-traces the star and its gas
  *  - the picture-quality pipeline (see postfx.ts and quality.ts): render scale up to native, high-quality supersampling
  *    when the camera rests, a bloom glow driven by setCinema, and a contrast-adaptive sharpen at native resolution
  */
 
 import fragSrc from './blackhole.frag.glsl?raw'
-import { DEFAULT_ORBIT, orbitsClose, stepTowards, type Orbit } from './camera'
+import { DEFAULT_ORBIT, glideTowards, orbitsClose, stepTowards, wrapAngle, type Orbit } from './camera'
 import { showHud } from './hud'
 import { PostFX } from './postfx'
-import { StarLayer } from './StarLayer'
-import { holeHalo, projectStar, STAR_RADIUS } from './starPlacement'
 import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
-import { STAR_STILLS, diskGainFromFlare, stepFlare, stillDiskGain, type StarPhase } from './starFeed'
-import { bentProject } from './tde/bendTable'
-import { ParticleLayer, buildInstances, shadowRadiusPx, type BuildOptions } from './tde/ParticleLayer'
-import { TdeController, type TdeFrame } from './tde/tdeController'
+import { finishProgram, programsDone, startProgram, type PendingProgram } from './glCompile'
+import { GAS_SPAN, GasMap, sceneAngle } from './tde/GasMap'
+import { loadTde } from './tde/loadTde'
+import { SHOW_SECONDS, STAR_STILLS, phaseAt, simTimeAt, stateAt, type ShowState, type StarPhase } from './tde/starShow'
+import type { TdeData } from './tde/tdeFile'
 import { computeView, type View } from './view'
 
 /** localStorage key: how many pixels per frame this device kept up with last time (see adapt). */
@@ -58,10 +57,31 @@ const UNIFORMS = [
   'uSteps',
   'uGrain',
   'uPixelAngle',
-  'uBlobN', // the shader's old blob star: always 0 now (the star is drawn as particles, see ParticleLayer)
-  'uDiskGain',
   'uCinema', // film look 0..1; the shader may not have it (yet), so the location can be null
 ] as const
+
+/** The extra inputs of the shader copy that also draws the star and its gas. */
+const STAR_UNIFORMS = [
+  'uGas',
+  'uGasSpan',
+  'uGasOn',
+  'uDiskOn',
+  'uDiskGain',
+  'uStarPos',
+  'uStarDir',
+  'uStarSize',
+  'uStarOn',
+] as const
+
+/** How a run of the star show ended. */
+export type StarEnd = 'finished' | 'stopped' | 'failed'
+export type StarListener = (phase: StarPhase | null, end?: StarEnd) => void
+
+/** Camera easing rate [1/s]: normal, the slow glide of the star show, and catching up after the visitor breaks off that glide. */
+const EASE = 10
+const GLIDE = 0.8
+const CATCH_UP = 1
+const STILL: Readonly<Orbit> = { az: 0, el: 0, dist: 0 }
 
 type Options = {
   reducedMotion: boolean
@@ -90,11 +110,13 @@ export class BlackHoleRenderer {
   private post: PostFX | null = null // off-screen passes (bloom, sharpen, supersampling); null until built or if unavailable
   private u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {}
 
-  // "Feed it a star": the star's disc and the gas particles are flat layers drawn after the scene, before post-processing
-  private starLayer: StarLayer | null = null // null until built, or if its shader failed
-  private starTried = false // the star shader is compiled on the first star draw, never for pages that do not show one
-  private particles: ParticleLayer | null = null // the same, for the gas sprites
-  private particlesTried = false
+  // "Feed it a star": a second copy of the scene shader with the star and gas compiled in, and the gas map it reads.
+  // Both are built on the first run, never for pages that do not show it.
+  private starPending: PendingProgram | null = null
+  private starProg: WebGLProgram | null = null
+  private su: Partial<Record<(typeof UNIFORMS)[number] | (typeof STAR_UNIFORMS)[number], WebGLUniformLocation | null>> =
+    {}
+  private gas: GasMap | null = null
 
   // loop state
   private raf = 0
@@ -115,19 +137,18 @@ export class BlackHoleRenderer {
   private doppler = 1 // Doppler beaming strength, eased like gravity
   private dopplerTarget = 1
 
-  // "Feed it a star": the simulation and the frame being shown
-  private tde: TdeController | null = null
-  private tdeLive = false // animated run: tick() advances the simulation (false for reduced-motion stills and paused scenes)
-  private tdeLast = 0 // rAF time of the previous advance (0 = none yet: the first frame starts the clock)
-  private frame: TdeFrame | null = null // what is drawn; null = no star
+  // "Feed it a star": the recording, and where the show is
+  private tde: TdeData | null = null
+  private show: number | null = null // show time [s]; null = no star
+  private showLast = 0 // rAF time of the previous advance (0 = none yet: the first frame starts the clock)
+  private runId = 0 // a load that finishes after Stop or a restart is ignored
   private stillIdx = -1 // reduced motion: which still is showing; -1 = none
-  private flare = 0 // the disk-flare "excess" (see starFeed.stepFlare)
-  private lastConsumed = 0
-  private lastT = 0
-  private diskGain = 1
-  private gainTail = false // after a finished run: the disk brightness eases back to 1 instead of snapping
+  private tail: { on: number; gain: number } | null = null // after a run: the disk eases back to normal
   private starPhase: StarPhase | null = null
-  private starListener: ((phase: StarPhase | null, finished: boolean) => void) | null = null
+  private starListener: StarListener | null = null
+  private gliding = false // the camera moves slowly (the show's own move) until the visitor takes over
+  private glideVel: Orbit = STILL // speed of that move [per s]
+  private lag: Orbit = STILL // how far the glide still had to go when the visitor took over: made up slowly, not in a jump
 
   // quality governor
   private scale: number
@@ -191,10 +212,10 @@ export class BlackHoleRenderer {
     const gl = this.gl
     this.ready = false
     this.post = null // after a lost context its GL objects are dead: just drop them
-    this.starLayer = null
-    this.starTried = false // build the star and the gas again (lazily) after a context restore
-    this.particles = null
-    this.particlesTried = false
+    this.starPending = null
+    this.starProg = null
+    this.gas = null
+    if (this.show !== null && this.tde) this.buildStar(this.tde) // a run carries on after a context restore
     cancelAnimationFrame(this.initRaf)
 
     const prog = this.link(VERT, fragSrc)
@@ -207,6 +228,7 @@ export class BlackHoleRenderer {
     const start = () => {
       this.buildPost()
       this.ready = true
+      if (this.starListener) this.compileStar() // the sandbox: ready before the button is pressed (its result is read then)
       cancelAnimationFrame(this.raf) // play() may already have started a loop while the compile was running
       if (this.running && !this.lost) this.raf = requestAnimationFrame(this.tick)
       else this.requestDraw()
@@ -378,129 +400,117 @@ export class BlackHoleRenderer {
     this.requestDraw()
   }
 
-  /**
-   * Called with the current phase while the star effect runs, and with null when it ends. `finished` is true when it
-   * ran to the end, false when it was cut short (Stop). Going off screen or hiding the tab pauses the run instead; it resumes on return.
-   */
-  setStarListener(cb: ((phase: StarPhase | null, finished: boolean) => void) | null) {
+  /** Called with the phase while the star show runs, and with null and how it ended when it is over. */
+  setStarListener(cb: StarListener | null) {
     this.starListener = cb
   }
 
-  /**
-   * Starts compiling the gas shaders (once). They compile in the background (glCompile.ts), so this never blocks; the
-   * layer draws once it is ready, and a failed shader just means no gas.
-   */
-  private ensureParticles() {
-    if (this.particles || this.particlesTried) return
-    this.particlesTried = true
-    try {
-      this.particles = new ParticleLayer(this.gl)
-    } catch (e) {
-      console.warn('[black hole] particle layer unavailable', e)
-    }
+  /** The camera's next moves are the show's own slow glide (true) or answer the visitor directly (false). */
+  setGlide(on: boolean) {
+    if (on === this.gliding) return
+    this.gliding = on
+    this.glideVel = STILL
+    const { orbit: o, target: t } = this
+    this.lag = on ? STILL : { az: wrapAngle(o.az - t.az), el: o.el - t.el, dist: o.dist - t.dist }
   }
 
-  /** The same for the star disc. */
-  private ensureStar() {
-    if (this.starLayer || this.starTried) return
-    this.starTried = true
-    try {
-      this.starLayer = new StarLayer(this.gl)
-    } catch (e) {
-      console.warn('[black hole] star layer unavailable', e)
+  /** Starts compiling the star copy of the scene shader in the background (glCompile.ts). It takes seconds. */
+  private compileStar() {
+    if (this.lost || this.starProg || this.starPending) return
+    this.starPending = startProgram(this.gl, 'star', VERT, fragSrc.replace('\n', '\n#define STAR\n'), (p) =>
+      this.gl.bindAttribLocation(p, 0, 'aPos'),
+    )
+  }
+
+  /** Gets everything the star show draws with ready: its shader and the gas map. */
+  private buildStar(data: TdeData) {
+    if (this.lost) return
+    this.compileStar()
+    this.gas ??= new GasMap(this.gl, data, this.opts.coarsePointer)
+  }
+
+  /** True once the star can be drawn. Ends the run if this device turns out not to manage it. */
+  private starReady(): boolean {
+    const { gl, starPending } = this
+    if (starPending && programsDone(gl, [starPending])) {
+      this.starPending = null
+      this.starProg = finishProgram(gl, starPending, 'BlackHoleRenderer')
+      if (this.starProg)
+        for (const n of [...UNIFORMS, ...STAR_UNIFORMS]) this.su[n] = gl.getUniformLocation(this.starProg, n)
     }
+    const gasReady = !!this.gas?.poll()
+    return gasReady && !!this.starProg
   }
 
   /**
-   * Start the "Feed it a star" effect (or, under reduced motion, step to the next still picture: the stills are
-   * STAR_STILLS, and after the last one the effect clears). Starting again while it runs restarts it.
+   * Start the "Feed it a star" show (or, under reduced motion, step to the next still picture; after the last one the
+   * effect clears). Starting again while it runs restarts it. The recording is downloaded on the first run.
    */
   feedStar() {
-    if (this.opts.reducedMotion) {
-      this.stillIdx++
-      if (this.stillIdx >= STAR_STILLS.length) return this.stopStar(true)
-      this.ensureParticles() // start the shader compiles now so the still is not delayed by them
-      this.ensureStar()
-      const ctl = (this.tde ??= new TdeController())
-      const idx = this.stillIdx
-      this.setStarPhase('approach') // the button and caption react at once; the picture follows when the still is ready
-      // computed off the main thread (a still can take up to a second on a phone); ignore it if the user moved on
-      void ctl.stillAtAsync(STAR_STILLS[idx]).then((f) => {
-        if (this.tde !== ctl || this.stillIdx !== idx) return
-        this.showFrame(f, true)
+    if (this.opts.reducedMotion && ++this.stillIdx >= STAR_STILLS.length) return this.endStar('finished')
+    const show = this.opts.reducedMotion ? STAR_STILLS[this.stillIdx] : 0
+    const id = ++this.runId
+    this.tail = null
+    this.setStarPhase(phaseAt(show)) // at once, so the button and caption react before the download is done
+    this.compileStar()
+    loadTde().then(
+      (data) => {
+        if (id !== this.runId) return
+        this.tde = data
+        this.buildStar(data)
+        this.show = show
+        this.showLast = 0
+        this.touch()
         this.requestDraw()
-      })
-      return
-    }
-    this.ensureParticles() // compile the gas and star shaders now, in the background, while the simulation precomputes
-    this.ensureStar()
-    this.tde?.dispose() // a restart: the previous controller (and its worker) goes first
-    this.frame = null // and its picture, at once
-    this.tde = new TdeController()
-    this.tde.start()
-    this.tdeLive = true
-    this.tdeLast = 0 // the clock starts at the next drawn frame (see tick), so a paused scene does not lose time
-    this.flare = 0
-    this.lastConsumed = 0
-    this.lastT = 0
-    this.diskGain = 1
-    this.touch()
-    this.setStarPhase('approach') // at once, so the button and caption react before the first frame arrives
-    if (!this.running) this.requestDraw() // paused: nothing advances, but show something
+      },
+      (e: unknown) => {
+        if (id !== this.runId) return
+        console.warn('[black hole] star recording unavailable', e)
+        this.endStar('failed')
+      },
+    )
   }
 
-  /** Remove the star and its gas and put the disk back to normal brightness. `finished`: it ran to the end. */
-  stopStar(finished = false) {
-    this.tde?.stop()
-    this.tde?.dispose()
-    this.tde = null
-    this.tdeLive = false
-    this.frame = null
+  stopStar() {
+    this.endStar('stopped')
+  }
+
+  private endStar(end: StarEnd) {
+    this.runId++
+    if (this.show !== null && this.tde && this.running) {
+      const s = stateAt(this.tde.header, this.show)
+      this.tail = { on: s.disk, gain: s.gain }
+    }
+    this.show = null
     this.stillIdx = -1
-    // A run that finished hands over to the plain disk: the flare eases out over about a second (see tick); anything
-    // else (Stop, restart) goes back to normal at once.
-    this.gainTail = finished && this.running && this.diskGain > 1.01
-    if (!this.gainTail) this.diskGain = 1
-    this.flare = 0
     this.touch()
-    this.setStarPhase(null, finished)
+    if (this.starPhase !== null) {
+      this.starPhase = null
+      this.starListener?.(null, end)
+    }
     this.requestDraw()
   }
 
-  private setStarPhase(p: StarPhase | null, finished = false) {
-    if (p === this.starPhase) return
-    this.starPhase = p
-    this.starListener?.(p, finished)
+  private starFailed(): boolean {
+    return (!this.starProg && !this.starPending) || !this.gas?.ok
   }
 
-  /**
-   * Take a new simulation frame to draw: update the disk flare from the mass consumed since the previous frame (a still
-   * has no history, so it uses stillDiskGain) and tell the listener when the phase changes. 'done' ends the effect.
-   */
-  private showFrame(f: TdeFrame, still = false) {
-    if (f.phase === 'done') return this.stopStar(true)
-    this.frame = f
-    if (still) this.diskGain = stillDiskGain(f.consumed, f.phase)
-    else {
-      this.flare = stepFlare(this.flare, f.consumed - this.lastConsumed, f.t - this.lastT)
-      this.diskGain = diskGainFromFlare(this.flare)
-    }
-    this.lastConsumed = f.consumed
-    this.lastT = f.t
-    this.setStarPhase(f.phase as StarPhase) // 'done' returned above
+  private setStarPhase(p: StarPhase) {
+    if (p === this.starPhase) return
+    this.starPhase = p
+    this.starListener?.(p)
   }
 
   play() {
     if (this.opts.reducedMotion || this.running) return
     this.running = true
-    this.tdeLast = 0 // a paused run resumes without a jump (the first frame back has dt = 0)
+    this.showLast = 0 // a paused run resumes without a jump (the first frame back has dt = 0)
     this.lastDraw = 0
     if (!this.lost) this.raf = requestAnimationFrame(this.tick)
   }
 
   pause() {
-    this.gainTail = false
-    if (!this.tdeLive) this.diskGain = 1
+    this.tail = null
     // A run is paused with the loop, not cut short: its clock only advances in tick(), and play() restarts the dt.
     this.running = false
     cancelAnimationFrame(this.raf)
@@ -523,6 +533,7 @@ export class BlackHoleRenderer {
    */
   async snapshot(width: number, height: number): Promise<Blob | null> {
     const cv = document.createElement('canvas')
+    const { orbit, show, tde } = this // what is on screen now: the show runs on while the shaders below compile
     let failed = false
     const r = BlackHoleRenderer.create(cv, {
       reducedMotion: true,
@@ -534,7 +545,7 @@ export class BlackHoleRenderer {
     try {
       r.setQuality(this.quality) // a saved picture takes the high-quality path (supersampled) when that mode is on
       r.setCinema(this.cinema)
-      r.setOrbit(this.target, true)
+      r.setOrbit(orbit, true)
       r.setGravity(this.gravityTarget, true)
       r.setDoppler(this.dopplerTarget, true)
       r.setView(computeView(width, height, 'sandbox'), width, height)
@@ -546,8 +557,14 @@ export class BlackHoleRenderer {
       r.orbit = { ...r.target }
       r.gravity = r.gravityTarget
       r.doppler = r.dopplerTarget
-      r.frame = this.frame // the picture shows the star as it is on screen right now
-      r.diskGain = this.diskGain
+      if (show !== null && tde) {
+        r.tde = tde
+        r.buildStar(tde)
+        while (!r.starReady() && !r.starFailed() && performance.now() < deadline)
+          await new Promise((res) => setTimeout(res, 50))
+        if (!r.starReady()) return null // better no picture than one without the star
+        r.show = show
+      }
       r.draw(14)
       if (r.gl.isContextLost() || r.lost) return null // the GPU gave up on the big frame: say so rather than save a blank picture
       // toBlob copies the canvas as it is at the moment of the call, so it must follow draw() in the same task.
@@ -562,12 +579,16 @@ export class BlackHoleRenderer {
     this.pause()
     this.post?.dispose()
     this.post = null
-    this.starLayer?.dispose()
-    this.starLayer = null
-    this.particles?.dispose()
-    this.particles = null
-    this.tde?.dispose()
-    this.tde = null
+    this.runId++ // a download still under way has nowhere to go
+    if (this.starPending) {
+      for (const sh of this.starPending.shaders) this.gl.deleteShader(sh)
+      this.gl.deleteProgram(this.starPending.program)
+      this.starPending = null
+    }
+    this.gl.deleteProgram(this.starProg)
+    this.starProg = null
+    this.gas?.dispose()
+    this.gas = null
     cancelAnimationFrame(this.pendingDraw)
     cancelAnimationFrame(this.initRaf)
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
@@ -636,7 +657,7 @@ export class BlackHoleRenderer {
     this.rh = h
     // Saved pictures are supersampled with 4 samples in one go; the live scene refines one sample per frame.
     const passes = post && this.opts.exact && high ? 4 : 1
-    gl.useProgram(this.prog)
+    const star = this.starInputs()
     for (let i = 0; i < passes; i++) {
       const accum = passes > 1 || (!!post && this.accumOn)
       const n = passes > 1 ? i : this.accumN
@@ -646,11 +667,7 @@ export class BlackHoleRenderer {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null)
         gl.viewport(0, 0, w, h)
       }
-      gl.useProgram(this.prog)
-      this.drawScene(t, w, h, jx, jy)
-      // Once per picture, over the finished scene and never averaged into it (a run counts as moving, so the High
-      // refinement is paused while it lasts, see tick).
-      if (this.frame && i === passes - 1) this.drawTde(t, w, h, jx, jy)
+      this.drawScene(t, w, h, jx, jy, star)
       if (passes > 1) gl.finish() // keep each heavy pass a separate GPU job
     }
     if (post) {
@@ -669,129 +686,78 @@ export class BlackHoleRenderer {
     }
   }
 
+  /**
+   * What the star copy of the shader should show now (and the gas map painted for it), or null to use the plain shader:
+   * no show, or its shaders are still compiling.
+   */
+  private starInputs() {
+    if (this.show === null) {
+      if (!this.tail || !this.starProg) return null
+      return {
+        body: 0,
+        gas: 0,
+        disk: this.tail.on,
+        gain: this.tail.gain,
+        r: 0,
+        a: 0,
+        dir: 0,
+        long: 1,
+        wide: 1,
+        high: 1,
+        skew: 0,
+      }
+    }
+    if (!this.tde) return null
+    if (!this.starReady()) {
+      if (this.starFailed()) this.endStar('failed')
+      else this.requestDraw() // still compiling: a paused or still scene redraws when it is ready
+      return null
+    }
+    const s = stateAt(this.tde.header, this.show)
+    this.gas!.paint(simTimeAt(this.show))
+    // the map has its own vertex array; the scene's triangle lives in the default one
+    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buf)
+    return s
+  }
+
   /** One pass of the scene shader into whatever framebuffer is bound (size w x h; the picture shifted by jx, jy pixels). */
-  private drawScene(t: number, w: number, h: number, jx: number, jy: number) {
+  private drawScene(t: number, w: number, h: number, jx: number, jy: number, star: ShowState | null) {
     const v = this.view!
     const gl = this.gl
     const k = w / this.cssW
-    gl.uniform2f(this.u.uResolution!, w, h)
-    gl.uniform2f(this.u.uCenter!, v.cx * k + jx, (this.cssH - v.cy) * k + jy)
-    gl.uniform1f(this.u.uTanHalf!, v.tanHalf)
-    gl.uniform1f(this.u.uTime!, t)
-    gl.uniform1f(this.u.uDist!, this.orbit.dist)
-    gl.uniform1f(this.u.uElev!, this.orbit.el)
-    gl.uniform1f(this.u.uAzim!, this.orbit.az)
-    gl.uniform1f(this.u.uGravity!, this.gravity)
-    gl.uniform1f(this.u.uDoppler!, this.doppler)
-    gl.uniform1i(this.u.uSteps!, this.steps)
-    gl.uniform1i(this.u.uBlobN!, 0)
-    gl.uniform1f(this.u.uDiskGain!, this.diskGain)
-    if (this.u.uCinema) gl.uniform1f(this.u.uCinema, this.cinema) // absent until the shader declares it
-    gl.uniform1f(this.u.uPixelAngle!, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
-    gl.uniform1f(this.u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
+    const u = star ? this.su : this.u
+    gl.useProgram(star ? this.starProg : this.prog)
+    gl.uniform2f(u.uResolution!, w, h)
+    gl.uniform2f(u.uCenter!, v.cx * k + jx, (this.cssH - v.cy) * k + jy)
+    gl.uniform1f(u.uTanHalf!, v.tanHalf)
+    gl.uniform1f(u.uTime!, t)
+    gl.uniform1f(u.uDist!, this.orbit.dist)
+    gl.uniform1f(u.uElev!, this.orbit.el)
+    gl.uniform1f(u.uAzim!, this.orbit.az)
+    gl.uniform1f(u.uGravity!, this.gravity)
+    gl.uniform1f(u.uDoppler!, this.doppler)
+    gl.uniform1i(u.uSteps!, this.steps)
+    if (u.uCinema) gl.uniform1f(u.uCinema, this.cinema) // absent until the shader declares it
+    gl.uniform1f(u.uPixelAngle!, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
+    gl.uniform1f(u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
+    if (star) {
+      const { su } = this
+      const at = sceneAngle(star.a)
+      const dir = sceneAngle(star.dir)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, this.gas?.texture ?? null)
+      gl.uniform1i(su.uGas!, 0)
+      gl.uniform1f(su.uGasSpan!, GAS_SPAN)
+      gl.uniform1f(su.uGasOn!, star.gas)
+      gl.uniform1f(su.uDiskOn!, star.disk)
+      gl.uniform1f(su.uDiskGain!, star.gain)
+      gl.uniform3f(su.uStarPos!, star.r * Math.cos(at), 0, star.r * Math.sin(at))
+      gl.uniform2f(su.uStarDir!, Math.cos(dir), Math.sin(dir))
+      gl.uniform4f(su.uStarSize!, star.long, star.wide, star.high, Math.min(0.7, Math.max(0, star.skew)))
+      gl.uniform1f(su.uStarOn!, star.body)
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-  }
-
-  /**
-   * Draws the current simulation frame over the scene already in the bound framebuffer (size w x h, hole centre shifted
-   * by jx, jy like the scene): first the gas particles (additive glow sprites, light-bent, hidden by the shadow when
-   * behind the hole), then the star's own disc while it is still bound (cross-fading into the gas).
-   */
-  private drawTde(t: number, w: number, h: number, jx: number, jy: number) {
-    const v = this.view
-    const f = this.frame
-    if (!v || !f) return
-    const k = w / this.cssW // render px per CSS px
-    const o: BuildOptions = {
-      orbit: this.orbit,
-      view: v,
-      cssH: this.cssH,
-      k,
-      gravity: this.gravity,
-      jx,
-      jy,
-      width: w,
-      height: h,
-    }
-    const holeX = v.cx * k + jx
-    const holeY = (this.cssH - v.cy) * k + jy
-    this.ensureParticles()
-    // The star's disc goes first, so the gas is drawn over it. It stays a sphere (a circle on screen) the whole time and
-    // only shrinks: radius = R0 * (bound mass)^(1/3), the frame's own number when the simulation provides it. It dims
-    // only when almost nothing is left of it.
-    const x = f as TdeFrame & { starRadiusFraction?: number }
-    const frac = Math.min(1, Math.max(0, x.starRadiusFraction ?? Math.cbrt(f.bound)))
-    const body = smoothstep(0, 0.04, frac) // the radius itself shrinks to nothing; this only avoids a speck at the very end
-    if (body > 0.01 && frac > 0.01) this.drawStarBody(t, w, h, jx, jy, f.centre, body, STAR_RADIUS * frac)
-    if (this.particles?.poll()) {
-      const count = buildInstances(f, o, this.particles.data)
-      const rad = shadowRadiusPx(o)
-      this.particles.draw(count, w, h, { cx: holeX, cy: holeY, r: rad, soft: Math.max(2, 0.35 * rad) }, 1, t)
-    } else if (this.particles?.ok) this.requestDraw() // still compiling: a paused or still scene redraws when it is ready
-  }
-
-  /**
-   * The star's disc (the Phase 10 look, radius STAR_RADIUS) at `centre`, as seen through the light-bending table so it
-   * sits where its own gas does. `opacity` 0..1 is the cross-fade. If it is farther away than the hole, a soft circular
-   * mask (1.5x the shadow radius, so it also covers the lensed disk image) fades it out where the hole is. The disc is
-   * A fade is done through StarLayer's mask,
-   * because StarLayer itself only scales brightness (not coverage).
-   */
-  private drawStarBody(
-    t: number,
-    w: number,
-    h: number,
-    jx: number,
-    jy: number,
-    centre: readonly number[],
-    opacity: number,
-    radiusRs: number,
-  ) {
-    const v = this.view
-    if (!v) return
-    this.ensureStar()
-    const layer = this.starLayer
-    if (!layer?.poll()) {
-      if (layer?.ok) this.requestDraw() // still compiling in the background: a paused or still scene redraws when ready
-      return
-    }
-    const d = projectStar(this.orbit, v, centre as [number, number, number], radiusRs, this.cssH)
-    if (!d) return // behind the camera
-    opacity *= smoothstep(10, 20, d.depth) // the ghost of the star swinging close to the camera fades away
-    if (opacity < 0.01) return
-    const bent = bentProject(this.orbit, v, this.cssH, centre, this.gravity)
-    const k = w / this.cssW // render px per CSS px
-    const cx = (bent ? bent.x : d.cx) * k + jx
-    const cy = (bent ? bent.y : d.cy) * k + jy
-    const radiusPx = d.radiusPx * k
-    const reach = 3 * radiusPx
-    if (cx < -reach || cx > w + reach || cy < -reach || cy > h + reach) return // fully off screen (the glow reaches ~3 radii)
-    let mask: { cx: number; cy: number; r: number; soft: number } | undefined
-    if (d.depth <= this.orbit.dist) {
-      // In front of the hole and over its shadow: dim the disc a little so it does not blot the hole out.
-      const sh = shadowRadiusPx({
-        orbit: this.orbit,
-        view: v,
-        cssH: this.cssH,
-        k,
-        gravity: this.gravity,
-      } as BuildOptions)
-      const hx = v.cx * k + jx
-      const hy = (this.cssH - v.cy) * k + jy
-      if (Math.hypot(cx - hx, cy - hy) < radiusPx + sh) opacity *= 0.72
-    }
-    if (d.depth > this.orbit.dist) {
-      // Behind the hole: the hole's mask (a partly faded star is simply drawn at full strength if it is over half there)
-      const halo = holeHalo(this.orbit, v, this.cssH, this.gravity) * k
-      mask = { cx: v.cx * k + jx, cy: (this.cssH - v.cy) * k + jy, r: halo, soft: Math.max(2, 0.5 * halo) }
-      if (opacity < 0.5) return
-    } else if (opacity < 0.999) {
-      // A uniform fade through the mask: m = (distance - r) / soft + 0.5 with a huge soft is about 0.5 - r / soft, so
-      // r = (0.5 - opacity) * soft gives m = opacity across the whole sprite (the distance term is under 0.1 % of soft).
-      const soft = 1e6
-      mask = { cx, cy, r: (0.5 - opacity) * soft, soft }
-    }
-    layer.draw({ time: t, cx, cy, radiusPx, width: w, height: h, intensity: 1, mask })
+    if (star) gl.bindTexture(gl.TEXTURE_2D, null)
   }
 
   private tick = (now: number) => {
@@ -805,8 +771,8 @@ export class BlackHoleRenderer {
       !orbitsClose(this.orbit, this.target) ||
       this.gravity !== this.gravityTarget ||
       this.doppler !== this.dopplerTarget ||
-      this.gainTail ||
-      this.frame !== null // a run changes every frame, and its gas must not be averaged into a refined picture
+      this.tail !== null ||
+      this.show !== null // a run changes every frame, and its gas must not be averaged into a refined picture
     if (moving) this.touch()
     const wasAccum = this.accumOn
     // A native-resolution frame on a weak GPU can take seconds and freeze the whole page. If two refinement frames in a
@@ -826,24 +792,39 @@ export class BlackHoleRenderer {
     // Refinement frames are heavier by design: don't let them make the governor shrink the render scale.
     if (this.accumOn) this.frameTimes = []
     else if (dtMs && !wasAccum) this.adapt(dtMs)
-    if (!orbitsClose(this.orbit, this.target)) this.orbit = stepTowards(this.orbit, this.target, dtMs / 1000)
+    if (!orbitsClose(this.orbit, this.target)) {
+      const dt = dtMs / 1000
+      if (this.gliding) {
+        const next = glideTowards(this.orbit, this.target, this.glideVel, dt, GLIDE)
+        this.orbit = next.orbit
+        this.glideVel = next.vel
+      } else {
+        // anything the visitor does is answered at once
+        this.lag = stepTowards(this.lag, STILL, dt, CATCH_UP)
+        const { target: t, lag } = this
+        this.orbit = stepTowards(
+          this.orbit,
+          { az: t.az + lag.az, el: t.el + lag.el, dist: t.dist + lag.dist },
+          dt,
+          EASE,
+        )
+      }
+    }
     // Same frame-rate independent easing as the camera for the two strength sliders; snap when close.
     const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
     this.gravity = easeScalar(this.gravity, this.gravityTarget, f)
     this.doppler = easeScalar(this.doppler, this.dopplerTarget, f)
-    if (this.gainTail) {
-      this.diskGain = 1 + (this.diskGain - 1) * Math.exp(-dtMs / 700)
-      if (this.diskGain < 1.003) {
-        this.diskGain = 1
-        this.gainTail = false
-      }
+    if (this.tail) {
+      const f = Math.exp(-dtMs / 700)
+      this.tail = { on: 1 - (1 - this.tail.on) * f, gain: 1 + (this.tail.gain - 1) * f }
+      if (Math.abs(this.tail.gain - 1) + Math.abs(1 - this.tail.on) < 0.004) this.tail = null
     }
-    if (this.tdeLive && this.tde) {
-      // Real seconds since the previous frame (0 on the first, capped so a stalled tab does not jump the simulation).
-      const dt = this.tdeLast ? Math.min(0.1, (now - this.tdeLast) / 1000) : 0
-      this.tdeLast = now
-      const f = this.tde.advance(dt) // null: the simulation has nothing new yet, keep showing the last frame
-      if (f) this.showFrame(f)
+    if (this.show !== null && this.starReady()) {
+      // Real seconds since the previous frame (0 on the first, capped so a stalled tab does not jump the show).
+      this.show += this.showLast ? Math.min(0.1, (now - this.showLast) / 1000) : 0
+      this.showLast = now
+      if (this.show >= SHOW_SECONDS) this.endStar('finished')
+      else this.setStarPhase(phaseAt(this.show))
     }
     this.draw((now - this.start) / 1000)
   }
@@ -879,11 +860,6 @@ export class BlackHoleRenderer {
         `${this.fps.toFixed(0)} fps (target ${(1000 / this.frameBudget).toFixed(0)})`,
     )
   }
-}
-
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
-  return t * t * (3 - 2 * t)
 }
 
 /** Move `cur` a fraction `f` of the way to `target`, landing exactly once it is close. */

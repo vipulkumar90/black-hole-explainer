@@ -4,7 +4,7 @@
  * (`compare`). Used in Phases 7-8 to prove that new features leave the existing look pixel-identical.
  * Usage: node scripts/baseline.mjs save|compare <dir> [url]     (build + `npm run preview` first)
  */
-import { chromium, devices } from 'playwright'
+import { chromium, devices, webkit } from 'playwright'
 import { PNG } from 'pngjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,9 +29,13 @@ const SHOTS = [
   ['sandbox-390', devices['Pixel 7'], '#/sandbox', null, 'en'],
   ['sandbox-1440', { viewport: { width: 1440, height: 900 } }, '#/sandbox', null, 'en'],
 ]
-const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-})
+// BROWSER=webkit picks the other engine (use the same one for save and compare)
+const browser =
+  process.env.BROWSER === 'webkit'
+    ? await webkit.launch()
+    : await chromium.launch({
+        args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+      })
 let bad = 0
 for (const [name, device, route, chapter, lang] of SHOTS) {
   const ctx = await browser.newContext({ ...device, reducedMotion: 'reduce', locale: lang })

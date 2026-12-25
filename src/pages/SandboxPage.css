@@ -242,6 +242,20 @@
   line-height: 1.4;
   text-align: right;
 }
+.sandbox__star-honest summary {
+  display: inline-block; /* no list triangle: the underline says it opens */
+  min-height: 24px;
+  line-height: 24px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sandbox__star-honest summary::-webkit-details-marker {
+  display: none;
+}
+.sandbox__star-honest p {
+  margin: var(--space-1) 0 0;
+}
 /* Phone / bottom-sheet layout: only the short caption stays on the stage, as a small strip at the bottom
    (above the sheet handle, clear of the hole); the honest note moves into the sheet. */
 .sandbox__star.is-sheet {

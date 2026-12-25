@@ -141,7 +141,7 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
     (await btn.textContent()) === 'Stop' && (await text(p, '.sandbox__star-note')).length > 5,
   )
   // Stop from inside the page: Playwright's own click waits for a slow software-GL page to settle, long enough for the
-  // ~17 s effect to finish by itself, which would show the result text instead of an empty caption
+  // 37 s show to finish by itself, which would show the result text instead of an empty caption
   await btn.evaluate((el) => el.click())
   // wait for the caption to clear (a fixed pause is too short on a slow software-GL page)
   await p
@@ -154,12 +154,12 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
     (await text(p, '.sandbox__star-note')) === '' && (await btn.textContent()) === 'Feed it a star',
   )
   await btn.click()
-  // the effect lasts about 17 s of wall time; a slow software-GL engine may need longer, so wait for the result text
+  // the show lasts 37 s; a slow software-GL engine may need longer, so wait for the result text
   await p
     .waitForFunction(
       () => /horizon radii/.test(document.querySelector('.sandbox__star-note')?.textContent ?? ''),
       null,
-      { timeout: 300000 }, // the show is 25 s of show time; software GL draws it at well under 1 fps
+      { timeout: 300000 }, // software GL draws it at well under 1 fps
     )
     .catch(() => {})
   const note = await text(p, '.sandbox__star-note')
@@ -167,18 +167,37 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   check('star: still a working button afterwards', (await btn.textContent()) === 'Feed it a star')
 }
 {
+  // the recording cannot be downloaded: say so, and work again once it can
+  const p = await newPage()
+  const seen = errors.length
+  await p.route('**/tde-*.bin', (r) => r.abort())
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  const btn = p.locator('.sandbox__star-btn')
+  await btn.click()
+  await p.getByText('could not be loaded').waitFor()
+  check(
+    'star: a failed download is explained and the button comes back',
+    (await btn.textContent()) === 'Feed it a star',
+  )
+  errors.length = seen // the browser logs the blocked request itself
+  await p.unroute('**/tde-*.bin')
+  await btn.click()
+  await p.waitForTimeout(3000)
+  check('star: trying again works', (await btn.textContent()) === 'Stop')
+}
+{
   const p = await newPage({ reduced: true })
   await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
   const btn = p.locator('.sandbox__star-btn')
   const seen = []
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     await btn.click()
     await p.waitForTimeout(300)
     seen.push(await text(p, '.sandbox__star-btn'))
   }
   check(
-    'star (reduced motion): four "Next step" stills then back to the start',
-    seen.slice(0, 4).every((s) => s === 'Next step') && seen[4] === 'Feed it a star',
+    'star (reduced motion): five "Next step" stills then back to the start',
+    seen.slice(0, 5).every((s) => s === 'Next step') && seen[5] === 'Feed it a star',
     seen.join(' | '),
   )
 }

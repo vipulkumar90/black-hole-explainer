@@ -293,14 +293,16 @@
       "stop": "Stop",
       "next": "Next step",
       "phase": {
-        "approach": "A star on a tight orbit falls toward the black hole.",
-        "stretch": "At closest approach the hole pulls harder on the near side, and a narrow stream of gas leaves the star.",
-        "torn": "Each pass strips more gas and the star shrinks; less than 70% of it is left.",
-        "stream": "Most of the stripped gas falls into the hole; less than 30% of the star is left.",
-        "disk": "The star is gone. The last gas settles and melts into the glowing disk."
+        "approach": "A star falls toward the black hole.",
+        "stretch": "The hole pulls harder on the near side than on the far side, so the star is drawn out into a teardrop.",
+        "torn": "The pull beats the star's own gravity. The star is torn into a long ribbon of gas.",
+        "stream": "The front of the ribbon whips round the hole and slams into the gas still arriving. The crash heats it.",
+        "disk": "The gas loses speed, settles into a disk and spirals in. The black hole has been fed."
       },
-      "honest": "Exact: the hole's gravity (Paczynski-Wiita), the star's own gravity, the tides. Made up: how the gas is released, gas collisions and heating, the star's orbit tightening each pass, and a star far heavier than a real one compared with the hole. Time is sped up (a real event takes months to years). Repeating partial disruptions like this are seen in nature. Scale model, not to scale.",
-      "result": "Around a hole like Sgr A* (4.3 million Suns), a Sun-like star is torn apart about {{n}} horizon radii out. Here it took four passes: the star was completely consumed and most of its gas fell into the hole, the rest melting into the disk. Time is sped up: the real event takes months."
+      "failed": "The star could not be loaded. Check your connection, then try again.",
+      "honestTitle": "What is real here?",
+      "honest": "Computed: the hole's gravity (Paczynski-Wiita), the star's own gravity, gas pressure and shocks, in a recorded simulation of 10,000 lumps of gas. Light bending is traced for every pixel. Made up: a star far too heavy next to its hole (a tenth of its mass), a tight orbit, colours, the fine strands in the gas, and a drag that makes the gas sink in quickly. The usual disk is faded out so you can see the star. Time is sped up: a real event takes months to years.",
+      "result": "Around a hole like Sgr A* (4.3 million Suns), a Sun-like star is torn apart about {{n}} horizon radii out. Astronomers see it as a flare that outshines a whole galaxy, then fades over months."
     },
     "photo": {
       "size": "Save a picture",
@@ -513,7 +515,7 @@
       "picture": "The picture is a non-rotating (Schwarzschild) black hole drawn live. Light bending follows the real equations, but the disk's brightness and colours are an artistic model, not a simulation of real gas. Real black holes usually spin.",
       "remnants": "The star-mass cut-offs for white dwarfs, neutron stars and black holes are rough. The real values shift with a star's composition, rotation and companions.",
       "tidal": "The stretching in “Falling in” uses the Newtonian estimate 2GML/r³. Close to a horizon the exact relativistic value differs by a modest factor, not by orders of magnitude.",
-      "tde": "\"Feed it a star\" is a scale model, not a measurement. The hole's gravity (Paczynski-Wiita), the star's own gravity and the tides are computed; the gas release, collisions, heating, the tightening orbit and the star's heavy mass are made up. The star is eaten over four passes, like the repeating partial disruptions seen in nature. The spread of energy in the debris and the t^(-5/3) fall-back rate follow Rees (1988) and Stone et al.; the star is drawn about 1.5 times the shadow's size, not to scale.",
+      "tde": "\"Feed it a star\" is a scale model, not a measurement. It plays back a gas simulation (smoothed particle hydrodynamics, 10,000 particles) with the hole's gravity (Paczynski-Wiita), the star's own gravity, pressure and shocks. The star is 13 times as wide as the horizon, which fits a Sun-like star at a hole of about 18,000 Suns. But its mass is a tenth of the hole's, far heavier than a real one. It starts on a tight orbit, so most of its gas comes back; around half would escape from a star falling in from far away. Shock heat only sets the colours, the fine strands in the gas are drawn along its flow, and an added drag makes the gas sink in quickly. The usual disk is faded out during the show so the star can be seen; nothing physical removes it. The exact shape of the settling gas depends on the number of particles.",
       "hawking": "Evaporation times count only photon emission and ignore other particles. Evaporation also assumes the black hole is alone in space.",
       "gps": "The 38 microseconds a day for GPS satellites is the net of two effects: about 45 µs faster from weaker gravity, and about 7 µs slower from orbital speed."
     },

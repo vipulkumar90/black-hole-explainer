@@ -19,20 +19,28 @@ uniform float uGrain;      // film grain amount
 uniform float uPixelAngle; // angular size of one render pixel (rad)
 uniform float uCinema;     // 0 = real look (Doppler beaming, amber disk), 1 = film look (even brightness, white-hot thin disk)
 
-// "Feed it a star" (sandbox): a star and the stream torn off it, as glowing Gaussian blobs the light rays pass through.
-// Off (uBlobN = 0, uDiskGain = 1) the picture is exactly the one without this feature.
-const int MAX_BLOBS = 12;
-uniform int uBlobN;              // how many blobs are active
-uniform vec4 uBlobA[MAX_BLOBS];  // xyz = position (r_s units), w = radius (Gaussian sigma-ish)
-uniform vec3 uBlobB[MAX_BLOBS];  // colour * peak brightness (path-integrated through the blob centre)
-uniform vec4 uBlobBound;         // sphere (xyz centre, w radius) around all blobs: rays that miss it skip the blob loop
-uniform float uDiskGain;         // multiplies the disk's light (the flare after the star is eaten); 1 = normal
+#ifdef STAR
+// "Feed it a star" (sandbox): compiled into a second copy of this shader, so every other page keeps the plain one.
+uniform sampler2D uGas;    // the gas seen from above: column density, density x heat, density x velocity (x, z)
+uniform float uGasSpan;    // the map covers -uGasSpan .. uGasSpan in x and z
+uniform float uGasOn;      // 0..1 strength of the gas
+uniform float uDiskOn;     // 0..1 how much of the everyday disk shows (it steps back while the star is torn apart)
+uniform float uDiskGain;   // multiplies the disk's light (the flare once it has been fed)
+uniform vec3 uStarPos;
+uniform vec2 uStarDir;     // the star's long axis in the x-z plane (the end nearer the hole)
+uniform vec4 uStarSize;    // half-lengths: long, wide, high; w = lopsidedness (teardrop)
+uniform float uStarOn;     // 0..1 how solid the star's body is
+#endif
 
 out vec4 outColor;
 
 const float DISK_IN = 3.0;   // innermost stable circular orbit = 3 r_s
 const float DISK_OUT = 13.0;
+#ifdef STAR
+const float ESCAPE_R = 120.0;   // the torn star's gas reaches this far
+#else
 const float ESCAPE_R = 60.0;
+#endif
 const float PI = 3.14159265;
 
 // ---------- hashing / noise ----------
@@ -168,31 +176,118 @@ vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
-// Light picked up by a ray segment a→b passing through the blobs. For each blob: the Gaussian's path integral along
-// the segment = exp(-d²/s²) (d = closest distance of the line to the centre) times the share of the Gaussian's
-// chord that lies inside the segment (erf, approximated with tanh). Exact for any step length, so a big far-away
-// step can't skip over a small star.
-vec3 blobLight(vec3 a, vec3 b) {
-  vec3 seg = b - a;
-  float len = length(seg);
-  if (len < 1e-5) return vec3(0.0);
-  vec3 u = seg / len;
-  vec3 mid = 0.5 * (a + b);
-  vec3 sum = vec3(0.0);
-  for (int k = 0; k < MAX_BLOBS; k++) {
-    if (k >= uBlobN) break;
-    vec4 blob = uBlobA[k];
-    float s = blob.w;
-    vec3 c = blob.xyz - a;
-    if (dot(blob.xyz - mid, blob.xyz - mid) > (0.5 * len + 3.0 * s) * (0.5 * len + 3.0 * s)) continue; // cheap reject
-    float t = dot(c, u);                       // where the line passes closest, measured from a
-    float d2 = dot(c, c) - t * t;              // squared closest distance
-    if (d2 > 9.0 * s * s) continue;
-    float cover = 0.5 * (tanh(1.2 * (len - t) / s) - tanh(1.2 * (-t) / s));
-    sum += uBlobB[k] * exp(-d2 / (s * s)) * cover;
-  }
-  return sum;
+#ifdef STAR
+// ---------- the star being eaten ----------
+// Position relative to the star, squeezed so that its (egg or teardrop shaped) surface becomes the unit sphere.
+vec3 starLocal(vec3 p) {
+  vec3 d = p - uStarPos;
+  float s = (d.x * uStarDir.x + d.z * uStarDir.y) / uStarSize.x;
+  float k = uStarSize.w;
+  s /= s > 0.0 ? 1.0 + k : 1.0 - 0.4 * k;                       // the end nearer the hole is drawn out ...
+  float w = (d.z * uStarDir.x - d.x * uStarDir.y) / uStarSize.y;
+  float thin = 1.0 - 0.75 * k * clamp(s, -0.6, 1.0);            // ... and narrower
+  float loose = 2.0 * k * (1.0 - uStarOn);                       // as it dissolves it takes the shape of its gas, wide and flat
+  return vec3(s, d.y / (uStarSize.z * thin) * (1.0 + 1.3 * loose), w / (thin * (1.0 + 0.3 * loose)));
 }
+
+// The star's own colours, from its cool rim to its hot middle (the disk's ramp ends in blue-white, which bleaches a star).
+vec3 sunHeat(float t) {
+  vec3 c = mix(vec3(0.2, 0.016, 0.001), vec3(0.62, 0.11, 0.007), smoothstep(0.0, 0.4, t));
+  c = mix(c, vec3(0.92, 0.34, 0.035), smoothstep(0.3, 0.7, t));
+  return mix(c, vec3(1.25, 0.84, 0.3), smoothstep(0.65, 1.15, t));
+}
+
+// Boiling surface: folded mottling that reads from afar, granules that appear from closer by. q = point on the unit
+// sphere (so the pattern is drawn out with the star), mu = 1 in the middle of the face and 0 at its rim.
+vec3 starSurface(vec3 q, float mu, float px) {
+  float slow = uTime * 0.09;
+  float m = vnoise3(q * 2.3 + vec3(7.0, slow, 0.0));
+  vec3 s = q + 0.35 * (m - 0.5) * vec3(1.0, -1.0, 0.7) + 0.12 * (vnoise3(q * 5.0 - slow) - 0.5);   // folds the grain
+  float g = vnoise3(s * 6.0 + vec3(0.0, 1.7 * slow, 3.0));
+  float g2 = smoothstep(0.2, 0.62, vnoise3(s * 15.0 - vec3(2.5 * slow, 0.0, 0.0)));   // flat bright cells, dark lanes
+  float g3 = vnoise3(s * 34.0 + vec3(0.0, 0.0, 4.0 * slow));
+  float boil = 0.45 * (m - 0.5) + 0.5 * (g - 0.5) + 0.3 * (g2 - 0.65) * (1.0 - smoothstep(0.03, 0.09, px))
+             + 0.3 * (g3 - 0.5) * (1.0 - smoothstep(0.012, 0.04, px));   // grain smaller than a pixel is left out
+  boil *= 0.35 + 0.65 * mu;                                     // the rim is seen edge-on: its grain evens out
+  return sunHeat(0.16 + 0.37 * (mu + sqrt(mu)) + 0.8 * boil) * (0.6 + 0.4 * mu) * (1.0 + 0.6 * boil);
+}
+
+// The star along the ray segment a -> b. Returns its light and coverage; `halo` keeps the point (xyz) where the ray came
+// closest and its distance from the centre (w), for the corona. Squeezing space turns the star into a sphere and
+// (over one short step) keeps the ray straight, so where they meet is the plain line-and-sphere formula: exact edges
+// whatever the step length.
+vec4 starAlong(vec3 a, vec3 b, float px, inout vec4 halo) {
+  vec3 A = starLocal(a);
+  vec3 D = starLocal(b) - A;
+  float dd = dot(D, D), ad = dot(A, D);
+  vec3 C = A + clamp(-ad / dd, 0.0, 1.0) * D;
+  float n = length(C);
+  if (n < halo.w) halo = vec4(C + 1e-5, n);                      // never exactly 0: it gets normalized
+  float near2 = max(dot(A, A) - ad * ad / dd, 0.0);             // closest approach of the whole line, squared
+  if (near2 >= 1.0) return vec4(0.0);
+  float hit = (-ad - sqrt(dd * (1.0 - near2))) / dd;
+  if (hit > 1.0 || dot(A + D, D) < 0.0 && n > 1.0) return vec4(0.0);   // the next step gets there
+  if (hit < 0.0 && n > 1.0) return vec4(0.0);                   // already past it
+  vec3 q = normalize(A + max(hit, 0.0) * D);
+  float mu = sqrt(1.0 - near2);
+  float pxs = px / uStarSize.y;
+  // It dissolves from the drawn-out end back, unevenly, and thins to fog there: that shows the same gas beneath it.
+  float peel = 0.6 * min(5.0 * uStarSize.w, 1.0);
+  float keep = uStarOn * (1.0 + peel) - peel * clamp(0.5 + 0.5 * q.x + 0.5 * (vnoise3(q * vec3(1.5, 4.0, 4.0)) - 0.5), 0.0, 1.0);
+  keep = clamp(keep, 0.0, 1.0);
+  float cover = smoothstep(0.0, 2.0 * pxs, 1.0 - sqrt(near2)) * (1.0 - exp(-40.0 * keep * keep * keep * pow(mu, 4.0 - 3.0 * keep)));
+  return vec4(starSurface(q, mix(0.5, mu, keep), pxs), cover);   // thin gas is evenly orange, without a rim
+}
+
+// Corona: a bright skin and a faint wide veil, both a little uneven.
+vec3 starCorona(vec4 halo) {
+  float gap = max(halo.w - 1.0, 0.0) * halo.w / length(halo.xyz / uStarSize.xzy);   // squeezed distance -> true distance
+  gap *= 1.5 / uStarSize.y;                                   // the glow grows with the star
+  float veil = max(1.0 - 0.5 * gap, 0.0);                    // gone 1.3 star radii out, inside the range trace() looks at
+  float uneven = 0.55 + 0.9 * vnoise3(normalize(halo.xyz) * 3.5 + uTime * 0.08);
+  return uneven * (vec3(1.0, 0.36, 0.07) * 0.4 * exp(-8.0 * gap) + vec3(1.0, 0.22, 0.04) * 0.12 * veil * veil * veil);
+}
+
+// The gas along the ray segment a -> b: a slab around the disk plane whose column density comes from the map. The
+// up-and-down profile is a Gaussian, integrated exactly, so thickness does not depend on the step length.
+// fp = footprint of one pixel there (r_s).
+vec4 gasAlong(vec3 a, vec3 b, float fp) {
+  // every piece of one passage reads the map where the ray meets the plane, or thin strands would show the steps
+  float fall = a.y - b.y;
+  vec3 p = mix(a, b, clamp(a.y / (abs(fall) > 1e-4 ? fall : 1e-4), -6.0, 7.0));
+  float r = length(p.xz);
+  float H = 0.05 + 0.02 * r;
+  vec2 uv = p.xz / uGasSpan;
+  float edge = 1.0 - smoothstep(0.85, 0.98, max(abs(uv.x), abs(uv.y)));
+  if (edge <= 0.0 || r < 1.2) return vec4(0.0);
+  float lod = log2(max(fp * float(textureSize(uGas, 0).x) / (2.0 * uGasSpan), 1.0));
+  vec4 g = textureLod(uGas, 0.5 * uv + 0.5, lod);               // not texture(): its hidden derivatives make the driver run every step
+  if (g.r < 1e-5) return vec4(0.0);
+  float dy = b.y - a.y;
+  float len = distance(a, b);
+  float inSlab = abs(dy) > 1e-3 ? abs(tanh(0.85 * b.y / H) - tanh(0.85 * a.y / H)) * 0.5 * len / abs(dy)
+                                : exp(-0.5 * a.y * a.y / (H * H)) * len / (2.5 * H);
+  float hot = 1.0 - exp(-14.0 * g.g / g.r);                      // shocks: most of the gas has none at all
+  vec3 v = vec3(g.b, 0.0, g.a) / g.r;
+  float b2 = min(dot(v, v), 0.8);
+  float delta = mix(1.0, sqrt(1.0 - b2) / (1.0 - dot(v, normalize(a - b))), uDoppler);
+  delta = mix(delta, 1.0 + 0.25 * (delta - 1.0), uCinema);
+  float shift = clamp(delta, 0.4, 1.8) * sqrt(max(1.0 - uGravity / r, 0.0));
+  float tau = g.r * inSlab * edge * uGasOn;
+  float alpha = 1.0 - exp(-tau);
+  // hotter where it is dense, where streams collide, and deep in the hole's gravity
+  float dense = 1.0 - exp(-0.35 * g.r);
+  float deep = 1.0 - smoothstep(2.0, 25.0, r);
+  float t = 0.12 + 0.42 * dense + 0.5 * hot + 0.22 * deep;
+  float rich = log2(1.0 + g.r);                                   // still tells strands apart where `dense` is full
+  // thin gas stays amber (pale and faint reads as grey), a dense core the star's yellow; only shocked gas goes paler
+  vec3 hue = min(heat(min(t * shift, 0.45 + 0.4 * dense)), mix(vec3(1.0, 0.44 + 0.2 * smoothstep(1.5, 7.0, rich), 0.13), vec3(1.0, 0.82, 0.58), hot));
+  float power = pow(shift, 2.5) * (0.35 + 0.75 * dense + 1.3 * hot + 0.7 * deep);
+  float most = 0.8 + 0.06 * rich + 2.2 * hot;                     // levels off, or the screen would bleach the yellow to white
+  vec3 col = hue * most * (1.0 - exp(-power / most));
+  return vec4(col, alpha);
+}
+#endif
 
 // Critical impact parameter: where the shadow edge (photon ring) sits. With bending scaled by g, the photon sphere is
 // at r = 1.5g and b_c = (3√3/2)·g. Below g = 2/3 the photon sphere is inside the horizon, so there is no ring:
@@ -236,20 +331,55 @@ vec3 trace(vec2 frag, float pxB) {
   float path = 0.0;      // distance travelled, for the pixel footprint
   float crossings = 0.0; // disk crossings so far: lensed images are squeezed, so later ones need coarser detail
   bool captured = false;
+#ifdef STAR
+  vec4 halo = vec4(1.0, 0.0, 0.0, 1e3);   // where the ray came closest to the star, and how close (its corona)
+  bool met = false;      // the star's surface counts once per ray, however many steps are inside it
+#endif
 
   for (int i = 0; i < 400; i++) {
     if (i >= uSteps) break;
     float r = length(pos);
     // adaptive step: fine near the hole, coarse far away
     float dt = clamp(0.06 * r * r / (r + 4.0), 0.03, 1.2);
+#ifdef STAR
+    dt = max(dt, min(0.04 * r, 5.0) * step(30.0, r));       // the show's camera stands far off: stride there
+#endif
     vec3 prev = pos;
     vec3 acc = -1.5 * uGravity * h2 * pos / pow(r, 5.0);   // uGravity scales how much light bends
     vel += acc * dt;
     pos += vel * dt;
     path += dt;
 
+#ifdef STAR
+    if (uStarOn > 0.0) {
+      vec3 toStar = pos - uStarPos;
+      float reach = 2.4 * uStarSize.x + dt;
+      if (dot(toStar, toStar) < reach * reach) {
+        // the hole's second image is squeezed small: coarser grain there
+        float squeeze = 1.0 + 6.0 * (1.0 - dot(dir, normalize(vel)));
+        vec4 body = starAlong(prev, pos, uPixelAngle * path * squeeze, halo);
+        if (met) body.a = 0.0;
+        else met = body.a > 0.0;
+        col += trans * body.a * body.rgb;
+        trans *= 1.0 - body.a;
+        if (trans < 0.02) break;
+      }
+    }
+    // the gas hugs the disk plane: skip steps that stay above or below it
+    if (prev.y * pos.y < 0.0 || min(abs(prev.y), abs(pos.y)) < 0.15 + 0.06 * r) {
+      float turned = 1.0 - dot(dir, normalize(vel));           // 0..2: strongly bent images are squeezed
+      vec4 gas = gasAlong(prev, pos, uPixelAngle * path * (1.0 + 6.0 * turned));
+      col += trans * gas.a * gas.rgb;
+      trans *= 1.0 - gas.a;
+      if (trans < 0.02) break;
+    }
+#endif
     // disk crossing (y changes sign) → can happen several times: over, under, and around
+#ifdef STAR
+    if (uDiskOn > 0.0 && prev.y * pos.y < 0.0) {
+#else
     if (prev.y * pos.y < 0.0) {
+#endif
       vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
       vec3 vn = normalize(vel);
       float bend = acos(clamp(dot(dir, vn), -1.0, 1.0));   // total deflection: strongly bent images are minified
@@ -258,11 +388,15 @@ vec3 trace(vec2 frag, float pxB) {
       vec4 d = diskSample(hit, vn, fp, smoothstep(0.7, 1.5, bend));
       // 3rd and later images pile up into a hairline at the shadow edge: fade them in over a few pixels
       if (crossings > 2.5) d *= smoothstep(0.5, 3.0, (sqrt(h2) - shadowB()) / max(pxB, 1e-4));
-      col += trans * d.rgb * uDiskGain * d.a;
+#ifdef STAR
+      d.a *= uDiskOn;
+      d.rgb *= pow(vec3(1.0, 0.4, 0.1), vec3(1.0 - uDiskOn));     // cools through amber as it steps back, and re-lights the same way
+      d.rgb *= 1.0 + (uDiskGain - 1.0) / (1.0 + 4.0 * d.r) * vec3(1.0, 0.78, 0.5);   // the flare: golden, and strongest where the disk is dim, so the bright side does not clip to white
+#endif
+      col += trans * d.rgb * d.a;
       trans *= 1.0 - d.a;
       if (trans < 0.02) break;
     }
-    if (uBlobN > 0 && distance(0.5 * (prev + pos), uBlobBound.xyz) < uBlobBound.w + 0.5 * dt) col += trans * blobLight(prev, pos);
     if (length(pos) < 1.0) { captured = true; break; }
     if (r > ESCAPE_R && dot(pos, vel) > 0.0) break;
   }
@@ -284,6 +418,9 @@ vec3 trace(vec2 frag, float pxB) {
   col += trans * cov * ringTint * ring * side * 1.35;
   // A faint glow hugging the shadow edge (light scattered in the eye and the lens, which a real photo shows).
   col += trans * cov * vec3(1.0, 0.62, 0.34) * mix(0.07, 0.025, uCinema) * exp(-max(b - bRing, 0.0) * 1.2) * side;
+#ifdef STAR
+  if (halo.w < 1e3) col += trans * uStarOn * uStarOn * starCorona(halo);
+#endif
   if (!captured) col += trans * cov * sky(normalize(vel));
   return col;
 }
@@ -293,17 +430,14 @@ void main() {
   // 8 sub-pixel rays; the analytic coverage in trace() smooths the rest. Everywhere else: one ray.
   float b0 = impactAt(gl_FragCoord.xy);
   float pxB = fwidth(b0);
-  vec3 col;
-  if (abs(b0 - shadowB()) < 2.5 * pxB + 0.05) {
-    col = vec3(0.0);
-    for (int k = 0; k < 8; k++) {
-      vec2 o = vec2((float(k) + 0.5) / 8.0, (float((k * 3) % 8) + 0.5) / 8.0) - 0.5;
-      col += trace(gl_FragCoord.xy + o, pxB);
-    }
-    col *= 0.125;
-  } else {
-    col = trace(gl_FragCoord.xy, pxB);
+  int rays = abs(b0 - shadowB()) < 2.5 * pxB + 0.05 ? 8 : 1;
+  vec3 col = vec3(0.0);
+  // one call of trace() for both cases: compilers copy the whole function per call, and it takes seconds to compile
+  for (int k = 0; k < rays; k++) {
+    vec2 o = rays == 1 ? vec2(0.0) : vec2((float(k) + 0.5) / 8.0, (float((k * 3) % 8) + 0.5) / 8.0) - 0.5;
+    col += trace(gl_FragCoord.xy + o, pxB);
   }
+  col /= float(rays);
 
   col = aces(col * mix(1.1, 0.9, uCinema));
   col = pow(col, vec3(1.0 / 2.2));
