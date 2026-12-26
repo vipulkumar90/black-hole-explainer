@@ -7,6 +7,9 @@
  *   double-tap / double-click → reset to the default view
  *   keyboard (stage focused): arrows orbit, + / − zoom, 0 or Home resets
  *
+ * While `look` is given (the "Fall in" dive) the camera is not ours: drag and arrows turn the view instead, zoom does
+ * nothing, reset looks ahead again, and the orbit is left as it was.
+ *
  * Returns the *target* orbit. The renderer eases the visible camera toward it, which gives the motion its weight.
  */
 
@@ -28,17 +31,23 @@ const TAP_PX = 10 // a press that moves further than this is a drag, not a tap
 const DOUBLE_TAP_PX = 24 // the two taps must land this close together
 const KEY_ROTATE = 0.08 // rad per arrow press
 const KEY_ZOOM = 0.88
+const DRAG_LOOK = 0.005 // rad per dragged pixel while falling
 
 export function useOrbitControls(
   stage: RefObject<HTMLElement | null>,
   initial: Orbit = DEFAULT_ORBIT,
   /** Called whenever the visitor moves the camera by hand. */
   onTouch?: () => void,
+  look: { turn: (dYaw: number, dPitch: number) => void; reset: () => void } | null = null,
 ) {
   const onTouchRef = useRef(onTouch)
   useEffect(() => {
     onTouchRef.current = onTouch
   }, [onTouch])
+  const lookRef = useRef(look)
+  useEffect(() => {
+    lookRef.current = look
+  }, [look])
   const [orbit, setOrbit] = useState<Orbit>(() => clampOrbit(initial))
   const [interacted, setInteracted] = useState(false)
   const reset = useCallback(() => setOrbit({ ...DEFAULT_ORBIT }), [])
@@ -54,6 +63,7 @@ export function useOrbitControls(
     const el = stage.current
     if (!el) return
     const touched = () => {
+      if (lookRef.current) return // looking around during the dive leaves the orbit camera alone
       setInteracted(true)
       onTouchRef.current?.()
     }
@@ -77,8 +87,13 @@ export function useOrbitControls(
       pointers.current.set(e.pointerId, next)
 
       if (pointers.current.size === 1) {
-        if (!pinched.current) setOrbit((o) => orbitFromDrag(o, next.x - prev.x, next.y - prev.y))
-      } else if (pointers.current.size === 2) {
+        if (pinched.current) return
+        const dx = next.x - prev.x
+        const dy = next.y - prev.y
+        // the picture follows the finger: drag right to look left, drag down to look up
+        if (lookRef.current) lookRef.current.turn(-dx * DRAG_LOOK, dy * DRAG_LOOK)
+        else setOrbit((o) => orbitFromDrag(o, dx, dy))
+      } else if (pointers.current.size === 2 && !lookRef.current) {
         const d = spread(pointers.current)
         if (pinchDist.current > 0 && d > 0) {
           const factor = pinchDist.current / d // fingers apart → factor < 1 → closer
@@ -102,7 +117,8 @@ export function useOrbitControls(
       if (!isTap) return
       const lt = lastTap.current
       if (e.timeStamp - lt.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < DOUBLE_TAP_PX) {
-        reset()
+        if (lookRef.current) lookRef.current.reset()
+        else reset()
         lastTap.current = { t: 0, x: 0, y: 0 }
       } else lastTap.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
     }
@@ -115,11 +131,12 @@ export function useOrbitControls(
       wheelFrame = 0
       const f = capWheelFactor(wheelFactor)
       wheelFactor = 1
-      setOrbit((o) => zoomBy(o, f))
+      if (!lookRef.current) setOrbit((o) => zoomBy(o, f)) // the dive may have started since the event
     }
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) return // Ctrl+wheel (and trackpad pinch) stays browser zoom
       e.preventDefault() // zoom the black hole, not the page
+      if (lookRef.current) return
       wheelFactor *= wheelZoomFactor(e.deltaY, e.deltaMode)
       if (!wheelFrame) wheelFrame = requestAnimationFrame(flushWheel)
       touched()
@@ -128,6 +145,22 @@ export function useOrbitControls(
     const onKey = (e: KeyboardEvent) => {
       // Leave browser shortcuts alone: Ctrl/Cmd +/−/0 (page zoom), Alt+← (back), etc.
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      const look = lookRef.current
+      if (look) {
+        const turns: Record<string, () => void> = {
+          ArrowLeft: () => look.turn(-KEY_ROTATE, 0),
+          ArrowRight: () => look.turn(KEY_ROTATE, 0),
+          ArrowUp: () => look.turn(0, KEY_ROTATE),
+          ArrowDown: () => look.turn(0, -KEY_ROTATE),
+          '0': look.reset,
+          Home: look.reset,
+        }
+        const turn = turns[e.key]
+        if (!turn) return
+        e.preventDefault()
+        turn()
+        return
+      }
       const step: Record<string, (o: Orbit) => Orbit> = {
         ArrowLeft: (o) => ({ ...o, az: o.az + KEY_ROTATE }),
         ArrowRight: (o) => ({ ...o, az: o.az - KEY_ROTATE }),

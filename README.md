@@ -24,6 +24,7 @@ The gas moving toward you looks brighter (Doppler beaming), and a thin photon ri
 - A **Lab** of small experiments: a **light-ray lab** (aim rays and fire a beam past a black hole: which escape, loop or are swallowed), an **Einstein ring** toy (line a galaxy up behind a lens), **two black holes merge** (hear and see a chirp like LIGO's GW150914), a **scale ladder** (horizon size from planet to giant) and **spin and the shadow** (the exact outline of a spinning black hole's shadow)
 - Tap-for-definition glossary terms, a 9-question **quiz**, and a **sources and credits** page (what is measured, what is simplified)
 - A free **sandbox** to fly around the black hole, turn gravity's grip on light up and down, and **feed it a star** (watch a star stretch into a teardrop, tear into a long glowing ribbon, crash into itself and settle into the disk)
+- **Fall in**: a 45-second first-person dive through the horizon to just short of the centre, with the bent sky, the colour shift and the clocks worked out for a free fall
 
 | Light-ray lab | Einstein ring | Merger chirp |
 | --- | --- | --- |
@@ -42,6 +43,7 @@ Open **Sandbox** in the top bar to get the black hole to yourself:
   is a flat ring and the shadow shrinks to the real event horizon. Turn it up and the far side lifts over the top;
   past about two thirds, light can orbit and the photon ring appears.
 - **Feed it a star** plays a 37-second show made from a recorded gas simulation: one violent tear, a ribbon that wraps round the hole and hits itself, and a disk that flares as it is fed. Star and gas are drawn inside the ray tracer, so both are truly bent and doubled by the hole's gravity. The camera moves with the show until you touch it. The star is about five times as wide as the black shadow. It is a model: the star is far too heavy next to its hole, and time is sped up.
+- **Fall in** puts you in the camera for 45 seconds. Drag or use the arrow keys to look around; double-tap, `0` or Home looks ahead again. A readout shows the distance, the time left to the centre around Sgr A*, and how fast you and a far-away friend see each other's watches. Gravity stays at its real strength during the dive.
 - **Save a picture** downloads a PNG at phone-wallpaper, wide or square size, made on demand at full quality.
 - **Picture quality** (Auto / High) and **Look** (Real / Cinematic), both remembered. Auto draws at your screen's native sharpness and eases detail while you move; High adds a 2×2 jittered redraw once the view is still, plus a gentle bloom and sharpen pass, at the cost of battery. Cinematic is the film-style even glow, not the real Doppler brightness asymmetry.
 - An optional **soft hum** (off by default, remembered; space itself is silent, so it is made up) rises as you move the camera.
@@ -57,6 +59,15 @@ desktop** with touch controls (drag to orbit, pinch to zoom).
 - `src/scene/tde/` plays the recording back: the GPU paints the gas into a map seen from above, and a second copy of the scene shader reads that map along each bent light ray. The other pages never load any of it.
 - Visitors who prefer reduced motion step through five still pictures instead.
 - **Computed:** gravity, gas pressure, shocks, light bending, Doppler shift. **Made up:** the star's weight, a tight orbit, colours, the fine strands in the gas, and a drag that makes the gas sink in quickly. The usual disk is faded out so the star can be seen. The page says this in both languages.
+
+## How "Fall in" works
+![Four moments of the dive: the disk spreading out below, the black circle growing, the horizon with half the view still sky, and the sky as a bright band near the centre](docs/fall-in.jpg)
+
+- The camera falls freely from rest far away into a non-rotating black hole. `src/physics/infall.ts` has the closed forms (infall speed, edge of the black circle, time left, the two clock rates), and tests compare the edge with a small ray tracer.
+- A third copy of the scene shader traces each pixel's light ray backwards in the falling camera's frame, which stays well behaved through the horizon. Light from outside is shifted redder and dimmer, or bluer and brighter, by the fall.
+- The black circle does not swallow the whole view. It is 42° in radius at the horizon and approaches half the view at the centre, so near the end the outside sky is a bright band around you.
+- Visitors who prefer reduced motion step through still pictures instead.
+- **Computed:** light bending, colour shift, clocks. **Made up:** toned-down colours and brightness, a time scale that is not the real one, a smooth start from your own camera, and no radiation. Sources: Andrew Hamilton, JILA, [Inside Black Holes](https://jila.colorado.edu/~ajsh/insidebh/schw.html).
 
 ## Known limits and what is next
 - "Feed it a star" is a scale model: a realistic mass ratio, half of the gas escaping, and black hole spin are future work.
@@ -80,6 +91,7 @@ src/
 │   ├── BlackHoleRenderer.ts  WebGL2 setup, animation loop, adaptive quality, pause/resume, context loss, photo snapshot
 │   ├── postfx.ts, quality.ts bloom and sharpen pass; pure quality helpers (render scale, refinement guard)
 │   ├── tde/                  the "Feed it a star" show: recording format and loading, timeline and camera, gas map
+│   ├── fall/                 the "Fall in" dive: its timeline and camera path
 │   ├── camera.ts             orbit camera math (limits, zoom, smooth easing), unit-tested
 │   ├── useOrbitControls.ts   drag / pinch / wheel / keyboard controls for the sandbox
 │   └── view.ts               camera framing shared by the shader and the HTML callouts
@@ -97,7 +109,7 @@ npm install
 npm run dev      # http://localhost:5173/black-hole-explainer/
 npm test         # unit tests (physics, tidal-disruption show, renderer helpers, formatting, quiz, translations)
 npm run test:mobile   # phone scroll check in Chromium/WebKit/Firefox (needs `npm run preview` running)
-npm run test:smoke   # browser check of the star, Lab, photo mode and Japanese pages (BROWSER=webkit|firefox to switch engine)
+npm run test:smoke   # browser check of the star, the dive, Lab, photo mode and Japanese pages (BROWSER=webkit|firefox to switch engine)
 npm run build    # production build into dist/
 ```
 

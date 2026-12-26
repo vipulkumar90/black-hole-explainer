@@ -1,8 +1,8 @@
 /**
  * Browser smoke test (dev tool): drives the built site (npm run build && npm run preview) through the interactive
  * features and fails loudly on any wrong state or console error. Usage: node scripts/smoke.mjs [url]
- * Covers: story + chapter jump, sandbox "Feed it a star" (start, Stop, run to the end, reduced-motion stills), the
- * Lab hub, the light-ray lab (drag, slider, beam, challenges), and each page in Japanese. Add a check per new feature.
+ * Covers: story + chapter jump, sandbox "Feed it a star" (start, Stop, run to the end, reduced-motion stills),
+ * "Fall in" (start, Stop, reduced-motion stills), the Lab hub, the light-ray lab (drag, slider, beam, challenges), and each page in Japanese. Add a check per new feature.
  */
 import { chromium, devices, firefox, webkit } from 'playwright'
 
@@ -198,6 +198,55 @@ const text = async (p, sel) => ((await p.locator(sel).first().textContent()) ?? 
   check(
     'star (reduced motion): five "Next step" stills then back to the start',
     seen.slice(0, 5).every((s) => s === 'Next step') && seen[5] === 'Feed it a star',
+    seen.join(' | '),
+  )
+}
+
+// ---- sandbox: Fall in
+{
+  const p = await newPage()
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  const btn = p.locator('.sandbox__fall-btn')
+  check('fall: button says "Fall in"', (await btn.textContent()) === 'Fall in')
+  await btn.click()
+  await p
+    .locator('.sandbox__live')
+    .waitFor({ timeout: 60000 })
+    .catch(() => {})
+  check(
+    'fall: while falling the button says Stop, the star button is gone and gravity is locked',
+    (await btn.textContent()) === 'Stop' &&
+      (await p.locator('.sandbox__star-btn').count()) === 0 &&
+      (await p.locator('#gravity').isDisabled()),
+  )
+  await btn.evaluate((el) => el.click())
+  await p
+    .locator('.sandbox__live')
+    .waitFor({ state: 'detached', timeout: 60000 })
+    .catch(() => {})
+  check(
+    'fall: Stop brings both buttons back with no result text',
+    (await btn.textContent()) === 'Fall in' &&
+      (await p.locator('.sandbox__star-btn').count()) === 1 &&
+      (await text(p, '.sandbox__star-note')) === '',
+  )
+}
+{
+  const p = await newPage({ reduced: true })
+  await p.goto(BASE + '#/sandbox', { waitUntil: 'networkidle' })
+  const btn = p.locator('.sandbox__fall-btn')
+  const seen = []
+  // six stills (one per phase), and one more press ends the dive
+  for (let i = 0; i < 7; i++) {
+    await btn.click()
+    await p.waitForTimeout(300)
+    seen.push(await text(p, '.sandbox__fall-btn'))
+  }
+  check(
+    'fall (reduced motion): six "Next step" stills then the result',
+    seen.slice(0, 6).every((s) => s === 'Next step') &&
+      seen[6] === 'Fall in' &&
+      /28 seconds/.test(await text(p, '.sandbox__star-note')),
     seen.join(' | '),
   )
 }

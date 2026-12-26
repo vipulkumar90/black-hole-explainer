@@ -31,6 +31,12 @@ uniform vec2 uStarDir;     // the star's long axis in the x-z plane (the end nea
 uniform vec4 uStarSize;    // half-lengths: long, wide, high; w = lopsidedness (teardrop)
 uniform float uStarOn;     // 0..1 how solid the star's body is
 #endif
+#ifdef FALL
+// "Fall in" (sandbox): a third copy, never together with STAR. The camera falls freely from rest far away.
+uniform mat3 uLook;        // where the camera looks: columns right, up, forward (world space)
+uniform float uFallB;      // speed of the fall, sqrt(1/uDist) (eased in from 0 when the show starts)
+uniform float uFallFade;   // 0..1 brightness, to black at the end
+#endif
 
 out vec4 outColor;
 
@@ -115,8 +121,15 @@ vec3 heat(float t) {
 float streakField(float r, float theta, float fp) {
   vec2 cs = vec2(cos(theta), sin(theta));
   float s = 0.0, wsum = 0.0;
+#ifdef FALL
+  const float OCTAVE[3] = float[3](0.0, 1.0, 2.0);   // D3D (Windows) miscompiles this loop's counter in this copy: only a constant array worked
+#endif
   for (int i = 0; i < 3; i++) {
+#ifdef FALL
+    float fi = OCTAVE[i];
+#else
     float fi = float(i);
+#endif
     float A = 4.5 * pow(2.2, fi);          // angular frequency
     float K = 5.0 * pow(2.6, fi);          // radial frequency
     float rot = 2.4 * fi;
@@ -131,7 +144,19 @@ float streakField(float r, float theta, float fp) {
 
 // Emission + opacity where a ray crosses the disk plane at point p, travelling along rayDir.
 // fp = footprint of one pixel on the disk (r_s), used to fade fine detail.
+#ifdef FALL
+// How much of the camera's own colour shift is shown (x = light's energy as seen / energy far away). The true range,
+// about 0.2 to 40, would be black and blinding: this keeps 0.5 near 0.7, 1 at 1, and levels off below 1.9.
+float shownShift(float x) { return 1.9 * x / (x + 0.9); }
+
+// 0 while the show takes over from the everyday scene (uFallB = 0: both must look the same), 1 once the fall is under way.
+float underWay() { return smoothstep(0.0, 0.2, uFallB); }
+
+// Here rayDir is the ray's velocity as traced (not normalized) and E its energy far away.
+vec4 diskSample(vec3 p, vec3 rayDir, float fp, float lens, float E) {
+#else
 vec4 diskSample(vec3 p, vec3 rayDir, float fp, float lens) {
+#endif
   float r = length(p.xz);
   if (r < DISK_IN || r > DISK_OUT) return vec4(0.0);
 
@@ -147,17 +172,32 @@ vec4 diskSample(vec3 p, vec3 rayDir, float fp, float lens) {
 
   // Doppler beaming. Orbital speed β = √(0.5/(r-1)) (c = 1, r_s = 1); gas orbits clockwise seen from +y,
   // so the side at -x moves toward the camera.
+#ifdef FALL
+  // Exact: photon's angular momentum in the gas's sense (it flies along -rayDir) times the gas's angular speed.
+  float spin = sqrt(0.5 / (r * r * r)) * dot(vec3(p.z, 0.0, -p.x), -rayDir) / E;
+  float usual = sqrt(0.5 / (r - 1.0)) * dot(normalize(vec3(p.z, 0.0, -p.x)), -normalize(rayDir));   // the everyday scene's
+  float delta = mix(1.0, sqrt((r - 1.5) / (r - 1.0)) / (1.0 - mix(usual, spin, underWay())), uDoppler);
+  float mine = shownShift(1.0 / E);
+#else
   float beta = sqrt(0.5 / (r - 1.0));
   vec3 vel = normalize(vec3(p.z, 0.0, -p.x));
   float cosT = dot(vel, -rayDir);                   // -rayDir points toward the observer
   float gamma = 1.0 / sqrt(1.0 - beta * beta);
   float delta = mix(1.0, 1.0 / (gamma * (1.0 - beta * cosT)), uDoppler);
+#endif
   delta = mix(delta, 1.0 + 0.25 * (delta - 1.0), uCinema);   // film look: beaming mostly evened out
+#ifdef FALL
+  float shift = delta * sqrt(1.0 - 1.0 / r) * mine;
+#else
   float grav = sqrt(max(1.0 - uGravity / r, 0.0));  // gravitational redshift (off when gravity is off)
   float shift = delta * grav;
+#endif
 
   float edge = smoothstep(DISK_IN, DISK_IN + 0.6, r) * (1.0 - smoothstep(DISK_OUT - 4.5, DISK_OUT, r));
   float intensity = pow(shift, 3.0) * temp * streaks * edge;
+#ifdef FALL
+  intensity /= mine * sqrt(mine);                   // the camera's own shift is let into the colour more than the brightness
+#endif
   vec3 col = heat(temp * shift * 1.05) * intensity * 2.4;
   float alpha = clamp(edge * (0.55 + 0.45 * temp) * streaks, 0.0, 0.95);
   if (uCinema > 0.0) {
@@ -169,6 +209,10 @@ vec4 diskSample(vec3 p, vec3 rayDir, float fp, float lens) {
     col = mix(col, cine, uCinema);
     alpha = mix(alpha, clamp(edge * (0.4 + 0.5 * tf) * streaks, 0.0, 0.92) * (1.0 - lens * smoothstep(3.5, 7.0, r)), uCinema);
   }
+#ifdef FALL
+  // exposure turned down on the way in, blue most: so close, the disk would bleach to white
+  col *= mix(vec3(1.0), mix(vec3(0.6, 0.42, 0.26), vec3(0.5, 0.45, 0.38), uCinema), smoothstep(0.1, 0.6, uFallB));
+#endif
   return vec4(col, alpha);
 }
 
@@ -289,6 +333,179 @@ vec4 gasAlong(vec3 a, vec3 b, float fp) {
 }
 #endif
 
+#ifdef FALL
+// ---------- the view while falling ----------
+// Units r_s = c = 1. A ray seen in direction d by the falling camera starts, traced backwards, with velocity
+// d + uFallB * outward; the bending law is then exact, inside the horizon too.
+// All edge tests use psi, the angle from straight in, because the impact parameter folds over at r = 1.5.
+
+const float B_CRIT = 2.598076;
+const float FINE = 0.003;    // a typical pixel [rad]: fixes how bright stars too crowded to tell apart look together
+
+// Angle between straight in and the edge of the black circle (same formula as shadowEdge() in physics/infall.ts).
+float edgeAngle() {
+  float side = B_CRIT * uFallB;
+  float spread = acos(min(1.0, B_CRIT / length(vec2(uDist, side))));
+  return atan(uDist, side) + (uDist > 1.5 ? -spread : spread);
+}
+
+vec3 outward() {
+  return vec3(cos(uElev) * sin(uAzim), sin(uElev), cos(uElev) * cos(uAzim));
+}
+
+vec3 fallDir(vec2 frag) {
+  vec2 uv = (frag - uCenter) / (0.5 * uResolution.y);
+  return normalize(uLook * vec3(uv * uTanHalf, 1.0));
+}
+
+float psiAt(vec3 d) {
+  vec3 o = outward();
+  return atan(length(cross(d, o)), -dot(d, o));
+}
+
+// Distance from the edge of the black circle for the ring and its glow. At first b - b_c as in trace(); then psi - edge
+// times a length, never below 8, so that both stay thin when the hole fills the view.
+float gapAt(vec3 d, float edge) {
+  float psi = psiAt(d);
+  float b = uDist * sin(psi) / max(1.0 + uFallB * dot(d, outward()), 1e-3);
+  float angle = (psi - edge) * max(length(vec2(uDist, B_CRIT * uFallB)), 8.0);
+  return mix(b - B_CRIT, angle, underWay());
+}
+
+// As starLayer(), but jx, jy tell how far the sky direction moves per pixel. Bending and speed magnify the sky behind
+// and squeeze it near the edge: each star stays a round dot of about 1 px, and where many share a pixel only their mean
+// light is left (no shimmer).
+vec3 fallStars(vec3 dir, vec3 jx, vec3 jy, float scale, float density) {
+  float a = dot(jx, jx), b = dot(jx, jy), c = dot(jy, jy);
+  float area = max(a * c - b * b, 1e-20);                       // (sky area per pixel) squared
+  float crowd = smoothstep(0.35, 0.8, scale * sqrt(max(a, c)));
+  // Their mean light: the same on a coarse and a fine picture, and wherever the sky is bent (bending alone keeps brightness).
+  float ref = scale * FINE;
+  vec3 mean = vec3(0.47, 0.44, 0.44) * density * ref * ref * ref;
+  vec3 p = dir * scale;
+  vec3 cell = floor(p);
+  if (crowd >= 1.0 || hash13(cell) > density) return mean * crowd;
+  vec3 jitter = vec3(hash13(cell + 11.0), hash13(cell + 23.0), hash13(cell + 37.0)) - 0.5;
+  vec3 off = (fract(p) - 0.5 - jitter * 0.7) / scale;
+  float u = dot(off, jx), v = dot(off, jy);
+  vec2 px = vec2(c * u - b * v, a * v - b * u) / area;           // offset on the sky -> offset in pixels
+  float depth = dot(off, dir) / uPixelAngle;                     // starLayer() dims stars off its sphere: same here
+  float mag = pow(hash13(cell + 5.0), 5.0);
+  float core = exp(-(dot(px, px) + depth * depth) * 2.2) * (0.05 + 1.6 * mag);
+  vec3 tint = mix(vec3(1.0, 0.8, 0.62), vec3(0.74, 0.84, 1.0), hash13(cell + 71.0));
+  return mix(tint * core, mean, crowd);
+}
+
+vec3 fallSky(vec3 dir, vec3 jx, vec3 jy, float E) {
+  vec3 c = fallStars(dir, jx, jy, 60.0, 0.07) * 1.2
+         + fallStars(dir, jx, jy, 130.0, 0.05) * 0.7
+         + fallStars(dir, jx, jy, 260.0, 0.04) * 0.45;
+  if (uFallB < 0.2) c = mix(starLayer(dir, 60.0, 0.07) * 1.2 + starLayer(dir, 130.0, 0.05) * 0.7
+                          + starLayer(dir, 260.0, 0.04) * 0.45, c, underWay());   // the everyday stars, drawn out to arcs
+  float bandY = dir.y * 2.6 + 0.35 * dir.x;
+  float band = exp(-bandY * bandY * 4.0);
+  float dust = fbm(vec2(atan(dir.z, dir.x) * 4.0, dir.y * 9.0));
+  c += vec3(0.012, 0.011, 0.016) * band * dust * dust;
+  // Starlight too faint to show normally: squeezed and blueshifted it grows into a bright band (toned down a lot).
+  float cloud = vnoise3(dir * 3.0) * 0.6 + vnoise3(dir * 7.0 + 5.0) * 0.4;
+  float boost = max(1.0 / (E * E * E * E) - 1.0, 0.0);
+  c += vec3(0.8, 0.88, 1.0) * (0.25 + 0.75 * band) * (0.4 + 1.2 * cloud) * 0.42 * (1.0 - exp(-0.0025 * boost));
+  return c * pow(vec3(shownShift(1.0 / E)), vec3(1.0, 1.7, 2.5));   // redder and dimmer behind, bluer near the edge
+}
+
+// One ray. Returns the light of the disk and the ring; `skyDir` is where it came from, `skyPart` how much sky it shows.
+vec3 fallTrace(vec3 d, float edge, float px, out vec3 skyDir, out float skyPart) {
+  vec3 o = outward();
+  float psi = psiAt(d);
+  float gap = gapAt(d, edge);
+  float E = max(1.0 + uFallB * dot(d, o), 1e-3);                 // light's energy far away / energy seen
+  vec3 pos = uDist * o;
+  vec3 vel = d + uFallB * o;
+  vec3 start = normalize(vel);
+  vec3 L = cross(pos, vel);
+  float h2 = dot(L, L);
+  float far2 = E * E + h2 / (uDist * uDist) * (uFallB * uFallB - 1.0 / uDist);   // speed squared far away
+
+  vec3 col = vec3(0.0);
+  float trans = 1.0;
+  float path = 0.0;
+  float crossings = 0.0;
+  float way = underWay();                                        // 0: steps exactly like trace(), so no star jumps
+  bool escaped = false;
+  bool lost = psi < edge && uDist < DISK_IN;                     // black, and no disk in front of it: nothing to trace
+
+  for (int i = 0; i < 400; i++) {
+    if (i >= uSteps || lost) break;
+    float r = length(pos);
+    float dt = mix(clamp(0.06 * r * r / (r + 4.0), 0.03, 1.2),
+                   mix(0.05, 0.14, clamp((r - 3.0) / 12.0, 0.0, 1.0)) * r / length(vel), way);
+    vec3 prev = pos;
+    pos += 0.5 * way * dt * vel;
+    vel -= 1.5 * h2 * dt * pos / pow(length(pos), 5.0);
+    pos += (1.0 - 0.5 * way) * dt * vel;
+    path += dt;
+    // Deep inside, the ray's energy is a tiny difference of big numbers: put the in-out speed back on its exact value.
+    r = length(pos);
+    float vr = dot(pos, vel) / r;
+    float want = far2 + h2 * (1.0 / r - 1.0) / (r * r);
+    vel += way * pos / r * (want - vr * vr) * vr / (2.0 * vr * vr + 0.001 * dot(vel, vel));
+
+    if (prev.y * pos.y < 0.0) {
+      vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
+      vec3 vn = normalize(vel);
+      float bend = acos(clamp(dot(start, vn), -1.0, 1.0));
+      float fp = uPixelAngle * path / max(abs(vn.y), 0.1) * (1.0 + 5.0 * crossings) * (1.0 + 3.0 * bend * bend)
+               * (1.0 + 2.0 * max(uFallB - 1.0, 0.0));           // deep inside the whole disk is squeezed to a line
+      crossings += 1.0;
+      vec4 g = diskSample(hit, vel, fp, smoothstep(0.7, 1.5, bend), E);
+      if (crossings > 2.5) g *= smoothstep(0.5, 3.0, gap / px);
+      col += trans * g.rgb * g.a;
+      trans *= 1.0 - g.a;
+    }
+    if (dot(pos, vel) > 0.0) escaped = r > DISK_OUT;             // enough if the steps run out: hardly bent from there
+    else if (r < 1.0) break;
+    if (escaped && r > ESCAPE_R) break;
+  }
+
+  // Ring and glow as in trace().
+  float cov = smoothstep(-0.5, 0.5, gap / px);
+  float w0 = mix(0.06, 0.035, uCinema);
+  float wRing = max(w0, 0.7 * px);
+  float ring = exp(-gap * gap / (wRing * wRing)) * (w0 / wRing);
+  float x = dot(d, normalize(cross(-o, vec3(0.0, 1.0, 0.0)))) / max(sin(psi), 1e-4);
+  float side = mix(1.0 - 0.45 * smoothstep(-0.6, 0.6, x), 0.9, uCinema);
+  col += trans * cov * mix(vec3(1.0, 0.8, 0.58), vec3(1.0, 0.95, 0.88), uCinema) * ring * side * 1.35;
+  col += trans * cov * vec3(1.0, 0.62, 0.34) * mix(0.07, 0.025, uCinema) * exp(-max(gap, 0.0) * 1.2) * side;
+  skyDir = normalize(vel);
+  skyPart = escaped ? trans * cov : 0.0;
+  return col;
+}
+
+void main() {
+  float edge = edgeAngle();
+  vec3 d0 = fallDir(gl_FragCoord.xy);
+  float gap0 = gapAt(d0, edge);
+  float px = max(fwidth(gap0), 1e-4);
+  int rays = abs(gap0) < 2.5 * px + 0.05 ? 8 : 1;
+  vec3 col = vec3(0.0), skyDir;
+  float skyPart = 0.0;
+  for (int k = 0; k < rays; k++) {
+    vec2 o = k == rays - 1 ? vec2(0.0) : vec2((float(k) + 0.5) / 8.0, (float((k * 3) % 8) + 0.5) / 8.0) - 0.5;
+    float part;
+    col += fallTrace(fallDir(gl_FragCoord.xy + o), edge, px, skyDir, part);   // the last ray is the pixel's middle
+    skyPart += part;
+  }
+  vec3 jx = dFdx(skyDir), jy = dFdy(skyDir);                       // outside the loop, where they are cheap and defined
+  float E = max(1.0 + uFallB * dot(d0, outward()), 1e-3);
+  if (skyPart > 0.0) col += skyPart * fallSky(skyDir, jx, jy, E);
+  col /= float(rays);
+
+  col = pow(aces(col * mix(1.1, 0.9, uCinema)), vec3(1.0 / 2.2));
+  float g = hash12(gl_FragCoord.xy + fract(uTime * 7.31) * 517.0) - 0.5;
+  col += g * uGrain * (0.35 + 0.65 * dot(col, vec3(0.333)));
+  outColor = vec4(col * uFallFade, 1.0);
+}
+#else
 // Critical impact parameter: where the shadow edge (photon ring) sits. With bending scaled by g, the photon sphere is
 // at r = 1.5g and b_c = (3√3/2)·g. Below g = 2/3 the photon sphere is inside the horizon, so there is no ring:
 // the shadow edge is then just the horizon, at b = 1/√(1−g).
@@ -448,3 +665,4 @@ void main() {
 
   outColor = vec4(col, 1.0);
 }
+#endif

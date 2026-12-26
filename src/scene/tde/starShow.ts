@@ -53,16 +53,15 @@ export function showCamera(phase: StarPhase, narrow: boolean): Orbit {
   return narrow ? { ...c, dist: c.dist * 1.05 } : c
 }
 
-const smooth = (a: number, b: number, x: number) => {
+export const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
 }
 
-/** Simulation time at a show time: a smooth monotone curve through CLOCK (no jumps in speed). */
-export function simTimeAt(show: number): number {
-  const c = CLOCK
-  if (show <= 0) return 0
-  if (show >= SHOW_SECONDS) return c[c.length - 1][1]
+/** A smooth curve through the knots [show second, value], which only rise or only fall (no jumps in speed). */
+export function curveAt(c: ReadonlyArray<readonly [number, number]>, show: number): number {
+  if (show <= c[0][0]) return c[0][1]
+  if (show >= c[c.length - 1][0]) return c[c.length - 1][1]
   let i = 0
   while (show > c[i + 1][0]) i++
   const rate = (k: number) => (c[k + 1][1] - c[k][1]) / (c[k + 1][0] - c[k][0])
@@ -83,6 +82,9 @@ export function simTimeAt(show: number): number {
     (x3 - x2) * w * at(i + 1)
   )
 }
+
+/** Simulation time at a show time. */
+export const simTimeAt = (show: number) => curveAt(CLOCK, show)
 
 export function phaseAt(show: number): StarPhase {
   let p: StarPhase = 'approach'

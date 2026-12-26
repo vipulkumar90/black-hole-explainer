@@ -41,7 +41,11 @@ type Rig = {
   raf: number
 }
 
-export function useSoftSound(orbit: Orbit, enabled: boolean) {
+export function useSoftSound(orbit: Orbit, enabled: boolean, depth = 0) {
+  const deep = useRef(depth) // 0..1, how far down the "Fall in" dive is: it raises the hum like camera movement does
+  useEffect(() => {
+    deep.current = depth
+  }, [depth])
   const rig = useRef<Rig | null>(null)
   const speed = useRef(0) // 0..1, how much the camera is moving (decays when it stops)
   const last = useRef<{ orbit: Orbit; t: number } | null>(null) // set by the first orbit effect run
@@ -91,7 +95,7 @@ export function useSoftSound(orbit: Orbit, enabled: boolean) {
         const loop = () => {
           const t = ctx.currentTime
           speed.current *= 0.94 // settle when the camera stops
-          const s = speed.current
+          const s = Math.max(speed.current, deep.current)
           osc[0].frequency.setTargetAtTime(BASE_HZ * (1 + s), t, 0.08)
           osc[1].frequency.setTargetAtTime(BASE_HZ * 1.006 * (1 + s), t, 0.08)
           gain.gain.setTargetAtTime(0.02 + (MAX_GAIN - 0.02) * s, t, 0.12)

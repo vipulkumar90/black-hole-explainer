@@ -10,16 +10,27 @@
  *  - the "quality governor", which lowers render resolution when frames are slow and raises it back
  *  - the optional "Feed it a star" show (feedStar): plays a recorded gas simulation (tde/) through a second copy of the
  *    scene shader that also ray-traces the star and its gas
+ *  - the optional "Fall in" show (startFall): the camera itself falls through the horizon (fall/), drawn by a third copy
  *  - the picture-quality pipeline (see postfx.ts and quality.ts): render scale up to native, high-quality supersampling
  *    when the camera rests, a bloom glow driven by setCinema, and a contrast-adaptive sharpen at native resolution
  */
 
 import fragSrc from './blackhole.frag.glsl?raw'
-import { DEFAULT_ORBIT, glideTowards, orbitsClose, stepTowards, wrapAngle, type Orbit } from './camera'
+import { DEFAULT_ORBIT, EL_LIMIT, glideTowards, orbitsClose, stepTowards, wrapAngle, type Orbit } from './camera'
 import { showHud } from './hud'
 import { PostFX } from './postfx'
 import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
 import { finishProgram, programsDone, startProgram, type PendingProgram } from './glCompile'
+import {
+  AHEAD,
+  FALL_SECONDS,
+  FALL_STILLS,
+  fallPhaseAt,
+  fallView,
+  type FallInfo,
+  type FallView,
+  type Turn,
+} from './fall/fallShow'
 import { GAS_SPAN, GasMap, sceneAngle } from './tde/GasMap'
 import { loadTde } from './tde/loadTde'
 import { SHOW_SECONDS, STAR_STILLS, phaseAt, simTimeAt, stateAt, type ShowState, type StarPhase } from './tde/starShow'
@@ -73,9 +84,21 @@ const STAR_UNIFORMS = [
   'uStarOn',
 ] as const
 
-/** How a run of the star show ended. */
+/** The extra inputs of the shader copy for the falling camera. */
+const FALL_UNIFORMS = ['uLook', 'uFallB', 'uFallFade'] as const
+
+type Locations<N extends string> = Partial<Record<(typeof UNIFORMS)[number] | N, WebGLUniformLocation | null>>
+
+/** How a run of the star show (or of the fall) ended. */
 export type StarEnd = 'finished' | 'stopped' | 'failed'
 export type StarListener = (phase: StarPhase | null, end?: StarEnd) => void
+export type FallListener = (info: FallInfo | null, end?: StarEnd) => void
+
+/** After a fall [s]: the picture goes dark (only if it was stopped half-way), then the usual scene brightens. */
+const DIM = 0.4
+const BRIGHTEN = 1.2
+/** Easing rate [1/s] when the visitor asks to look ahead again. */
+const LOOK_BACK = 3
 
 /** Camera easing rate [1/s]: normal, the slow glide of the star show, and catching up after the visitor breaks off that glide. */
 const EASE = 10
@@ -114,9 +137,13 @@ export class BlackHoleRenderer {
   // Both are built on the first run, never for pages that do not show it.
   private starPending: PendingProgram | null = null
   private starProg: WebGLProgram | null = null
-  private su: Partial<Record<(typeof UNIFORMS)[number] | (typeof STAR_UNIFORMS)[number], WebGLUniformLocation | null>> =
-    {}
+  private su: Locations<(typeof STAR_UNIFORMS)[number]> = {}
   private gas: GasMap | null = null
+
+  // "Fall in": a third copy, compiled when the button is pressed.
+  private fallPending: PendingProgram | null = null
+  private fallProg: WebGLProgram | null = null
+  private fu: Locations<(typeof FALL_UNIFORMS)[number]> = {}
 
   // loop state
   private raf = 0
@@ -140,7 +167,7 @@ export class BlackHoleRenderer {
   // "Feed it a star": the recording, and where the show is
   private tde: TdeData | null = null
   private show: number | null = null // show time [s]; null = no star
-  private showLast = 0 // rAF time of the previous advance (0 = none yet: the first frame starts the clock)
+  private showLast = 0 // rAF time of the previous advance of either show (0 = none yet: the first frame starts the clock)
   private runId = 0 // a load that finishes after Stop or a restart is ignored
   private stillIdx = -1 // reduced motion: which still is showing; -1 = none
   private tail: { on: number; gain: number } | null = null // after a run: the disk eases back to normal
@@ -149,6 +176,16 @@ export class BlackHoleRenderer {
   private gliding = false // the camera moves slowly (the show's own move) until the visitor takes over
   private glideVel: Orbit = STILL // speed of that move [per s]
   private lag: Orbit = STILL // how far the glide still had to go when the visitor took over: made up slowly, not in a jump
+
+  // "Fall in": where the fall is. The visitor's own camera (orbit, gravity target) is never touched.
+  private fall: number | null = null // show time [s]; null = not falling
+  private fallFrom: Orbit | null = null // the camera when the fall was first drawn; null = still getting ready
+  private turn: Turn = AHEAD // the visitor looking around, eased towards turnTarget
+  private turnTarget: Turn = AHEAD
+  private home: { show: number; from: Orbit; t: number } | null = null // after a fall: fading back to the usual scene
+  private fallPhase: FallInfo['phase'] | null = null
+  private fallTold = 0 // when the listener last heard the distance
+  private fallListener: FallListener | null = null
 
   // quality governor
   private scale: number
@@ -215,7 +252,11 @@ export class BlackHoleRenderer {
     this.starPending = null
     this.starProg = null
     this.gas = null
+    this.fallPending = null
+    this.fallProg = null
+    this.home = null
     if (this.show !== null && this.tde) this.buildStar(this.tde) // a run carries on after a context restore
+    if (this.fall !== null) this.compileFall()
     cancelAnimationFrame(this.initRaf)
 
     const prog = this.link(VERT, fragSrc)
@@ -417,7 +458,12 @@ export class BlackHoleRenderer {
   /** Starts compiling the star copy of the scene shader in the background (glCompile.ts). It takes seconds. */
   private compileStar() {
     if (this.lost || this.starProg || this.starPending) return
-    this.starPending = startProgram(this.gl, 'star', VERT, fragSrc.replace('\n', '\n#define STAR\n'), (p) =>
+    this.starPending = this.startCopy('STAR')
+  }
+
+  /** Starts compiling the scene shader with `#define name` in it. */
+  private startCopy(name: string) {
+    return startProgram(this.gl, name.toLowerCase(), VERT, fragSrc.replace('\n', `\n#define ${name}\n`), (p) =>
       this.gl.bindAttribLocation(p, 0, 'aPos'),
     )
   }
@@ -447,6 +493,8 @@ export class BlackHoleRenderer {
    * effect clears). Starting again while it runs restarts it. The recording is downloaded on the first run.
    */
   feedStar() {
+    this.endFall('stopped')
+    this.home = null
     if (this.opts.reducedMotion && ++this.stillIdx >= STAR_STILLS.length) return this.endStar('finished')
     const show = this.opts.reducedMotion ? STAR_STILLS[this.stillIdx] : 0
     const id = ++this.runId
@@ -501,6 +549,116 @@ export class BlackHoleRenderer {
     this.starListener?.(p)
   }
 
+  /** Called when the fall's phase changes and with the distance about 10 times a second; null when it is over. */
+  setFallListener(cb: FallListener | null) {
+    this.fallListener = cb
+  }
+
+  private compileFall() {
+    if (!this.lost && !this.fallProg) this.fallPending ??= this.startCopy('FALL')
+  }
+
+  /** True once the fall can be drawn. */
+  private fallReady(): boolean {
+    const { gl, fallPending } = this
+    if (fallPending && programsDone(gl, [fallPending])) {
+      this.fallPending = null
+      this.fallProg = finishProgram(gl, fallPending, 'BlackHoleRenderer')
+      if (this.fallProg)
+        for (const n of [...UNIFORMS, ...FALL_UNIFORMS]) this.fu[n] = gl.getUniformLocation(this.fallProg, n)
+    }
+    return !!this.fallProg
+  }
+
+  /**
+   * Start "Fall in" (or, under reduced motion, step to the next still picture; after the last one it is over). Starting
+   * again while it runs restarts it.
+   */
+  startFall() {
+    if (this.starPhase !== null) this.endStar('stopped')
+    if (this.opts.reducedMotion && ++this.stillIdx >= FALL_STILLS.length) return this.endFall('finished')
+    this.fall = this.opts.reducedMotion ? FALL_STILLS[this.stillIdx] : 0
+    if (!this.opts.reducedMotion) this.fallFrom = null
+    this.home = null
+    this.showLast = 0
+    this.fallPhase = null
+    this.tellFall() // at once, so the button and caption react before the shader is ready
+    this.compileFall()
+    this.touch()
+    this.requestDraw()
+  }
+
+  stopFall() {
+    this.endFall('stopped')
+  }
+
+  private endFall(end: StarEnd) {
+    if (this.fall === null) return
+    if (this.running && this.fallFrom && this.fallProg)
+      this.home = { show: this.fall, from: this.fallFrom, t: end === 'finished' ? DIM : 0 }
+    this.fall = null
+    this.fallFrom = null
+    this.fallPhase = null
+    this.stillIdx = -1
+    this.touch()
+    this.fallListener?.(null, end)
+    this.requestDraw()
+  }
+
+  /** Look around while falling [rad]: right and up are positive. Added to where the show looks by itself. */
+  turnLook(dYaw: number, dPitch: number) {
+    if (!this.fallFrom) return
+    const pitch = Math.min(EL_LIMIT, Math.max(-EL_LIMIT, this.turnTarget.pitch + dPitch))
+    this.turnTarget = { yaw: this.turnTarget.yaw + dYaw, pitch }
+    this.requestDraw()
+  }
+
+  /** Look where the show looks again. */
+  resetLook() {
+    this.turn = { ...this.turn, yaw: wrapAngle(this.turn.yaw) } // the short way back
+    this.turnTarget = AHEAD
+    this.requestDraw()
+  }
+
+  private fallAt(show: number, from: Orbit, turn?: Turn): FallView {
+    return fallView(show, from, this.view?.tanHalf ?? 1, this.cssW / this.cssH, turn)
+  }
+
+  private tellFall(now = performance.now()) {
+    if (this.fall === null) return
+    const phase = fallPhaseAt(this.fall)
+    if (phase === this.fallPhase && now - this.fallTold < 100) return
+    this.fallPhase = phase
+    this.fallTold = now
+    this.fallListener?.({ phase, r: this.fallAt(this.fall, this.fallFrom ?? this.orbit).orbit.dist })
+  }
+
+  /** What the falling camera sees now, or null for the usual scene: no fall, or not ready yet. */
+  private fallInputs(): FallView | null {
+    if (this.home && this.fallProg) {
+      const { show, from, t } = this.home
+      const v = t < DIM ? this.fallAt(show, from, this.turn) : this.fallAt(0, this.orbit)
+      return { ...v, fade: v.fade * (t < DIM ? 1 - t / DIM : (t - DIM) / BRIGHTEN) }
+    }
+    if (this.fall === null) return null
+    if (!this.fallReady()) {
+      if (!this.fallPending) this.endFall('failed')
+      else this.requestDraw() // still compiling: a still scene redraws when it is ready
+      return null
+    }
+    if (!this.fallFrom) {
+      // The fall has real gravity and the everyday disk: let the usual scene get there first, so nothing jumps.
+      if (this.gravity !== 1 || this.tail) return null
+      this.fallFrom = { ...this.orbit }
+      this.turn = this.turnTarget = AHEAD
+    }
+    const v = this.fallAt(this.fall, this.fallFrom, this.turn)
+    return this.opts.exact ? { ...v, fade: 1 } : v // a saved picture is never caught fading to black
+  }
+
+  /** The strength of gravity to ease to: always real for the fall, else the visitor's. */
+  private gravityGoal = () => (this.fall !== null || this.home ? 1 : this.gravityTarget)
+
   play() {
     if (this.opts.reducedMotion || this.running) return
     this.running = true
@@ -511,6 +669,7 @@ export class BlackHoleRenderer {
 
   pause() {
     this.tail = null
+    this.home = null
     // A run is paused with the loop, not cut short: its clock only advances in tick(), and play() restarts the dt.
     this.running = false
     cancelAnimationFrame(this.raf)
@@ -533,7 +692,10 @@ export class BlackHoleRenderer {
    */
   async snapshot(width: number, height: number): Promise<Blob | null> {
     const cv = document.createElement('canvas')
-    const { orbit, show, tde } = this // what is on screen now: the show runs on while the shaders below compile
+    const { orbit, show, tde, turn, home } = this // what is on screen now: the show runs on while the shaders below compile
+    const fading = home && home.t < DIM ? home : null // a fall that was just stopped is still in view
+    const fall = fading?.show ?? this.fall
+    const fallFrom = fading?.from ?? this.fallFrom
     let failed = false
     const r = BlackHoleRenderer.create(cv, {
       reducedMotion: true,
@@ -565,6 +727,13 @@ export class BlackHoleRenderer {
         if (!r.starReady()) return null // better no picture than one without the star
         r.show = show
       }
+      if (fall !== null && fallFrom) {
+        r.compileFall()
+        while (!r.fallReady() && r.fallPending && performance.now() < deadline)
+          await new Promise((res) => setTimeout(res, 50))
+        if (!r.fallProg) return null
+        Object.assign(r, { fall, fallFrom, turn })
+      }
       r.draw(14)
       if (r.gl.isContextLost() || r.lost) return null // the GPU gave up on the big frame: say so rather than save a blank picture
       // toBlob copies the canvas as it is at the moment of the call, so it must follow draw() in the same task.
@@ -580,13 +749,15 @@ export class BlackHoleRenderer {
     this.post?.dispose()
     this.post = null
     this.runId++ // a download still under way has nowhere to go
-    if (this.starPending) {
-      for (const sh of this.starPending.shaders) this.gl.deleteShader(sh)
-      this.gl.deleteProgram(this.starPending.program)
-      this.starPending = null
+    for (const p of [this.starPending, this.fallPending]) {
+      for (const sh of p?.shaders ?? []) this.gl.deleteShader(sh)
+      if (p) this.gl.deleteProgram(p.program)
     }
+    this.starPending = this.fallPending = null
     this.gl.deleteProgram(this.starProg)
-    this.starProg = null
+    this.gl.deleteProgram(this.fallProg)
+    this.starProg = this.fallProg = null
+    this.fall = null
     this.gas?.dispose()
     this.gas = null
     cancelAnimationFrame(this.pendingDraw)
@@ -612,7 +783,8 @@ export class BlackHoleRenderer {
     cancelAnimationFrame(this.pendingDraw)
     this.pendingDraw = requestAnimationFrame(() => {
       this.orbit = { ...this.target } // no easing between still frames
-      this.gravity = this.gravityTarget
+      this.gravity = this.gravityGoal()
+      this.turn = this.turnTarget
       this.doppler = this.dopplerTarget
       this.draw(this.opts.reducedMotion ? 14 : (performance.now() - this.start) / 1000)
     })
@@ -657,7 +829,8 @@ export class BlackHoleRenderer {
     this.rh = h
     // Saved pictures are supersampled with 4 samples in one go; the live scene refines one sample per frame.
     const passes = post && this.opts.exact && high ? 4 : 1
-    const star = this.starInputs()
+    const fall = this.fallInputs()
+    const star = fall ? null : this.starInputs()
     for (let i = 0; i < passes; i++) {
       const accum = passes > 1 || (!!post && this.accumOn)
       const n = passes > 1 ? i : this.accumN
@@ -667,7 +840,7 @@ export class BlackHoleRenderer {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null)
         gl.viewport(0, 0, w, h)
       }
-      this.drawScene(t, w, h, jx, jy, star)
+      this.drawScene(t, w, h, jx, jy, star, fall)
       if (passes > 1) gl.finish() // keep each heavy pass a separate GPU job
     }
     if (post) {
@@ -721,25 +894,40 @@ export class BlackHoleRenderer {
   }
 
   /** One pass of the scene shader into whatever framebuffer is bound (size w x h; the picture shifted by jx, jy pixels). */
-  private drawScene(t: number, w: number, h: number, jx: number, jy: number, star: ShowState | null) {
+  private drawScene(
+    t: number,
+    w: number,
+    h: number,
+    jx: number,
+    jy: number,
+    star: ShowState | null,
+    fall: FallView | null,
+  ) {
     const v = this.view!
+    const { orbit, tanHalf } = fall ?? { orbit: this.orbit, tanHalf: v.tanHalf }
     const gl = this.gl
     const k = w / this.cssW
-    const u = star ? this.su : this.u
-    gl.useProgram(star ? this.starProg : this.prog)
+    const u = fall ? this.fu : star ? this.su : this.u
+    gl.useProgram(fall ? this.fallProg : star ? this.starProg : this.prog)
     gl.uniform2f(u.uResolution!, w, h)
     gl.uniform2f(u.uCenter!, v.cx * k + jx, (this.cssH - v.cy) * k + jy)
-    gl.uniform1f(u.uTanHalf!, v.tanHalf)
+    gl.uniform1f(u.uTanHalf!, tanHalf)
     gl.uniform1f(u.uTime!, t)
-    gl.uniform1f(u.uDist!, this.orbit.dist)
-    gl.uniform1f(u.uElev!, this.orbit.el)
-    gl.uniform1f(u.uAzim!, this.orbit.az)
-    gl.uniform1f(u.uGravity!, this.gravity)
+    gl.uniform1f(u.uDist!, orbit.dist)
+    gl.uniform1f(u.uElev!, orbit.el)
+    gl.uniform1f(u.uAzim!, orbit.az)
+    gl.uniform1f(u.uGravity!, fall ? 1 : this.gravity)
     gl.uniform1f(u.uDoppler!, this.doppler)
     gl.uniform1i(u.uSteps!, this.steps)
     if (u.uCinema) gl.uniform1f(u.uCinema, this.cinema) // absent until the shader declares it
-    gl.uniform1f(u.uPixelAngle!, (2 * v.tanHalf) / h) // radians per render pixel: stars sized in pixels
+    gl.uniform1f(u.uPixelAngle!, (2 * tanHalf) / h) // radians per render pixel: stars sized in pixels
     gl.uniform1f(u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
+    if (fall) {
+      const { fu } = this
+      gl.uniformMatrix3fv(fu.uLook!, false, fall.look)
+      gl.uniform1f(fu.uFallB!, fall.speed)
+      gl.uniform1f(fu.uFallFade!, fall.fade)
+    }
     if (star) {
       const { su } = this
       const at = sceneAngle(star.a)
@@ -769,9 +957,11 @@ export class BlackHoleRenderer {
     // Is anything still changing? High quality only refines a picture that has rested for REST_MS.
     const moving =
       !orbitsClose(this.orbit, this.target) ||
-      this.gravity !== this.gravityTarget ||
+      this.gravity !== this.gravityGoal() ||
       this.doppler !== this.dopplerTarget ||
       this.tail !== null ||
+      this.fall !== null ||
+      this.home !== null ||
       this.show !== null // a run changes every frame, and its gas must not be averaged into a refined picture
     if (moving) this.touch()
     const wasAccum = this.accumOn
@@ -812,10 +1002,10 @@ export class BlackHoleRenderer {
     }
     // Same frame-rate independent easing as the camera for the two strength sliders; snap when close.
     const f = 1 - Math.exp(-8 * Math.min(dtMs / 1000, 0.1))
-    this.gravity = easeScalar(this.gravity, this.gravityTarget, f)
+    this.gravity = easeScalar(this.gravity, this.gravityGoal(), f)
     this.doppler = easeScalar(this.doppler, this.dopplerTarget, f)
     if (this.tail) {
-      const f = Math.exp(-dtMs / 700)
+      const f = Math.exp(-dtMs / (this.fall === null ? 700 : 150)) // a waiting fall needs the everyday disk soon
       this.tail = { on: 1 - (1 - this.tail.on) * f, gain: 1 + (this.tail.gain - 1) * f }
       if (Math.abs(this.tail.gain - 1) + Math.abs(1 - this.tail.on) < 0.004) this.tail = null
     }
@@ -825,6 +1015,18 @@ export class BlackHoleRenderer {
       this.showLast = now
       if (this.show >= SHOW_SECONDS) this.endStar('finished')
       else this.setStarPhase(phaseAt(this.show))
+    }
+    if (this.home && (this.home.t += Math.min(0.1, dtMs / 1000)) >= DIM + BRIGHTEN) this.home = null
+    if (!this.fallFrom) this.tellFall(now) // still waiting to start: the camera may be on its way back from the star show
+    if (this.fall !== null && this.fallFrom && this.fallReady()) {
+      const dt = this.showLast ? Math.min(0.1, (now - this.showLast) / 1000) : 0
+      this.showLast = now
+      this.fall += dt
+      const k = 1 - Math.exp(-dt * (this.turnTarget === AHEAD ? LOOK_BACK : EASE))
+      const { turn, turnTarget: to } = this
+      this.turn = { yaw: turn.yaw + (to.yaw - turn.yaw) * k, pitch: turn.pitch + (to.pitch - turn.pitch) * k }
+      if (this.fall >= FALL_SECONDS) this.endFall('finished')
+      else this.tellFall(now)
     }
     this.draw((now - this.start) / 1000)
   }

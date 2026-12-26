@@ -318,7 +318,7 @@
     },
     "hum": {
       "label": "Soft hum",
-      "note": "Space is silent: this hum is made up. It gets higher and louder as you move the camera, and starts at your first touch."
+      "note": "Space is silent: this hum is made up. It gets higher and louder as you move the camera or fall in, and starts at your first touch."
     },
     "quality": {
       "label": "Picture quality",
@@ -337,6 +337,31 @@
         "real": "Real shows the physics: the side of the disk turning toward you is brighter (Doppler beaming).",
         "cinematic": "Cinematic is the film-style even glow. It is not what a real black hole would look like: the Doppler brightness difference is toned down."
       }
+    },
+    "fall": {
+      "start": "Fall in",
+      "stageLabel": "Falling into the black hole. Use the arrow keys to look around, 0 to look ahead again.",
+      "hintTouch": "Drag to look around, double-tap to look ahead.",
+      "hintMouse": "Drag or use the arrow keys to look around, double-click to look ahead.",
+      "andLook": " {{how}}",
+      "keys": "Keyboard: while falling, select the view, then use the arrow keys to look around and 0 to look ahead again.",
+      "gravity": "During the dive, gravity is always at its real strength.",
+      "phase": {
+        "release": "You are falling freely, from very far away.",
+        "approach": "The black circle grows. Light passing near it is bent more and more.",
+        "sphere": "At 1.5 horizon radii, light can circle the hole. Light from straight behind you looks redder and dimmer.",
+        "horizon": "You cross the horizon. Nothing marks it. Here the black circle reaches only 42° from straight towards the centre, so you still see plenty of sky.",
+        "inside": "Inside, light from outside still reaches you. But every path now leads towards the centre.",
+        "end": "Near the centre the outside sky is brightest in a band around you, and dim behind you."
+      },
+      "leftSec": "{{s}} s to the centre (Sgr A*)",
+      "leftMin": "{{m}} min {{s}} s to the centre (Sgr A*)",
+      "friendSees": "A far friend sees your watch run at {{n}}%",
+      "neverSees": "Your far friend never sees you cross",
+      "youSee": "Looking back, you see theirs run at {{n}}%",
+      "failed": "The dive could not be drawn on this device.",
+      "result": "The dive stops just short of the centre. Around Sgr A*, the fall from the horizon to the centre takes only {{n}} seconds on your own watch. Our theory cannot say what happens at the centre itself.",
+      "honest": "Computed: the view for a free fall, starting at rest very far away, into a black hole that does not spin: light bending, colour shift and clocks. Made up: colours and brightness changes are toned down, time is not to scale (the long approach is sped up enormously and the last moments are slowed down), the first seconds ease in from your camera, and there is no radiation (a real disk could kill you long before you arrive). Around Sgr A* the stretch is only about 0.0001 g at the horizon, but it grows quickly further in. Beyond the centre our theory has no answer."
     }
   },
   "footer": {
@@ -507,6 +532,10 @@
       "tdeNasa": {
         "title": "NASA Science: tidal disruption event",
         "note": "What astronomers see when a black hole tears a star apart."
+      },
+      "fall": {
+        "title": "Andrew Hamilton (JILA): Journey into a Schwarzschild black hole",
+        "note": "What someone falling into a non-rotating black hole would see. A comparison for \"Fall in\"."
       }
     },
     "approxTitle": "What this page simplifies",
@@ -517,7 +546,8 @@
       "tidal": "The stretching in “Falling in” uses the Newtonian estimate 2GML/r³. Close to a horizon the exact relativistic value differs by a modest factor, not by orders of magnitude.",
       "tde": "\"Feed it a star\" is a scale model, not a measurement. It plays back a gas simulation (smoothed particle hydrodynamics, 10,000 particles) with the hole's gravity (Paczynski-Wiita), the star's own gravity, pressure and shocks. The star is 13 times as wide as the horizon, which fits a Sun-like star at a hole of about 18,000 Suns. But its mass is a tenth of the hole's, far heavier than a real one. It starts on a tight orbit, so most of its gas comes back; around half would escape from a star falling in from far away. Shock heat only sets the colours, the fine strands in the gas are drawn along its flow, and an added drag makes the gas sink in quickly. The usual disk is faded out during the show so the star can be seen; nothing physical removes it. The exact shape of the settling gas depends on the number of particles.",
       "hawking": "Evaporation times count only photon emission and ignore other particles. Evaporation also assumes the black hole is alone in space.",
-      "gps": "The 38 microseconds a day for GPS satellites is the net of two effects: about 45 µs faster from weaker gravity, and about 7 µs slower from orbital speed."
+      "gps": "The 38 microseconds a day for GPS satellites is the net of two effects: about 45 µs faster from weaker gravity, and about 7 µs slower from orbital speed.",
+      "fall": "\"Fall in\" computes the view for a free fall, starting at rest very far away, into a non-rotating black hole: light bending, colour shift and clocks. Colours and brightness changes are toned down, time is not to scale, the first seconds ease in from your camera, and radiation is left out."
     },
     "creditsTitle": "Credits",
     "credits": {

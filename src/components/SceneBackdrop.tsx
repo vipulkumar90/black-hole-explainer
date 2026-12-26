@@ -11,15 +11,22 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BlackHoleRenderer, type StarListener } from '../scene/BlackHoleRenderer'
+import { BlackHoleRenderer, type StarEnd, type StarListener } from '../scene/BlackHoleRenderer'
 import { DEFAULT_ORBIT, type Orbit } from '../scene/camera'
+import type { FallInfo } from '../scene/fall/fallShow'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { PLATE_BREAKPOINT, computeView, project, type SceneVariant, type View } from '../scene/view'
 
-/** What a parent can ask the scene to do (sandbox: the "Feed it a star" effect). */
+/** What a parent can ask the scene to do (sandbox: the "Feed it a star" and "Fall in" shows). */
 export type SceneHandle = {
   feedStar: () => void
   stopStar: () => void
+  /** "Fall in": start (under reduced motion: the next still picture) and stop. */
+  startFall: () => void
+  stopFall: () => void
+  /** While falling: turn the view by this much [rad, + = right and up], or look ahead again. */
+  turnLook: (dYaw: number, dPitch: number) => void
+  resetLook: () => void
   /** True: the camera glides slowly to its next target (the star show's own move). False: it answers at once. */
   setGlide: (on: boolean) => void
   /** A PNG of the current view at an exact size (null if it could not be made). */
@@ -35,6 +42,8 @@ type QualityApi = {
   setQuality?: (q: 'auto' | 'high') => void
   setCinema?: (v: number) => void
 }
+
+type FallListener = (info: FallInfo | null, end?: StarEnd) => void
 import './SceneBackdrop.css'
 
 /** Below this the labels would collide with the screen edge; the caption carries the explanation instead. */
@@ -69,6 +78,8 @@ type Props = {
   handleRef?: RefObject<SceneHandle | null>
   /** Sandbox: told the star show's phase while it runs, and null (and how it ended) when it is over. */
   onStarPhase?: StarListener
+  /** Sandbox: told about the dive while it runs, and null (and how it ended) when it is over. */
+  onFall?: FallListener
   /** Told whether the live WebGL picture is running (false: the static drawing is shown instead). */
   onWebgl?: (ok: boolean) => void
   /** Sandbox: picture quality and look (story keeps the defaults). */
@@ -86,6 +97,7 @@ export function SceneBackdrop({
   peek = false,
   handleRef,
   onStarPhase,
+  onFall,
   onWebgl,
   quality = 'auto',
   cinema = 0,
@@ -104,6 +116,10 @@ export function SceneBackdrop({
   useEffect(() => {
     starPhaseRef.current = onStarPhase
   }, [onStarPhase])
+  const fallRef = useRef(onFall)
+  useEffect(() => {
+    fallRef.current = onFall
+  }, [onFall])
   const [shifted, setShifted] = useState(false) // true after the first peek change: from then on, fade between layouts
   const syncRef = useRef<() => void>(() => {})
   const measureRef = useRef<() => void>(() => {}) // re-frames the hole for the element's current size and layout
@@ -161,7 +177,11 @@ export function SceneBackdrop({
     const renderer = BlackHoleRenderer.create(cv, {
       reducedMotion,
       coarsePointer: matchMedia('(pointer: coarse)').matches,
-      onFail: () => setWebgl(false),
+      onFail: () => {
+        setWebgl(false)
+        starPhaseRef.current?.(null, 'stopped') // nothing is drawn any more, so no show is running
+        fallRef.current?.(null, 'stopped')
+      },
     })
     if (!renderer) {
       setWebgl(false)
@@ -174,10 +194,15 @@ export function SceneBackdrop({
     ;(renderer as QualityApi).setQuality?.(qualityRef.current)
     ;(renderer as QualityApi).setCinema?.(cinemaRef.current)
     if (starPhaseRef.current) renderer.setStarListener((p, end) => starPhaseRef.current?.(p, end))
+    if (fallRef.current) renderer.setFallListener((info, end) => fallRef.current?.(info, end))
     if (handleRef)
       handleRef.current = {
         feedStar: () => renderer.feedStar(),
         stopStar: () => renderer.stopStar(),
+        startFall: () => renderer.startFall(),
+        stopFall: () => renderer.stopFall(),
+        turnLook: (yaw, pitch) => renderer.turnLook(yaw, pitch),
+        resetLook: () => renderer.resetLook(),
         setGlide: (on) => renderer.setGlide(on),
         snapshot: (w, h) => renderer.snapshot(w, h),
         setQuality: (q) => (renderer as QualityApi).setQuality?.(q),
@@ -222,6 +247,7 @@ export function SceneBackdrop({
       rendererRef.current = null
       if (handleRef) handleRef.current = null
       starPhaseRef.current?.(null, 'stopped') // the effect dies with the renderer (e.g. reduced motion was toggled mid-run)
+      fallRef.current?.(null, 'stopped')
       syncRef.current = () => {}
       measureRef.current = () => {}
       renderer.dispose()

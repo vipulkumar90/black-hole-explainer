@@ -190,8 +190,8 @@
   }
 }
 
-/* "Feed it a star": a pill in the stage's top-right corner with a live caption under it. It sits beside the
-   interactive layer (not inside it), so pressing it never starts a drag. */
+/* "Feed it a star" and "Fall in": pills in the stage's top-right corner with a live caption under them. They sit
+   beside the interactive layer (not inside it), so pressing one never starts a drag. */
 .sandbox__star {
   position: absolute;
   top: var(--space-3);
@@ -201,7 +201,34 @@
   gap: var(--space-2);
   max-width: min(22rem, calc(100% - 9rem));
 }
-.sandbox__star-btn {
+.sandbox__shows {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.sandbox__caption {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+}
+/* The dive's numbers: quiet plain lines above the caption */
+.sandbox__live {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  border-radius: var(--radius-ui);
+  background: rgb(0 0 0 / 0.75);
+  color: #c9c6bf;
+  font-size: var(--step--2, 0.75rem);
+  line-height: 1.5;
+  text-align: right;
+}
+.sandbox__star[hidden] {
+  display: none;
+}
+.sandbox__star-btn,
+.sandbox__fall-btn {
   min-height: var(--tap);
   padding: 0 var(--space-5);
   border: 1px solid #e9e6df;
@@ -216,7 +243,8 @@
 }
 @media (hover: hover) {
   /* not on touch screens, where a hover style would stay stuck after a tap */
-  .sandbox__star-btn:hover {
+  .sandbox__star-btn:hover,
+  .sandbox__fall-btn:hover {
     background: #e9e6df;
     color: #07080c;
   }
@@ -225,7 +253,7 @@
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-ui);
-  background: rgb(0 0 0 / 0.55);
+  background: rgb(0 0 0 / 0.75);
   color: #e9e6df;
   font-size: var(--step--1);
   line-height: 1.45;
@@ -259,23 +287,37 @@
 /* Phone / bottom-sheet layout: only the short caption stays on the stage, as a small strip at the bottom
    (above the sheet handle, clear of the hole); the honest note moves into the sheet. */
 .sandbox__star.is-sheet {
-  display: contents; /* the button keeps its corner via the rule below; the caption positions against the stage */
+  display: contents; /* the buttons keep their corner via the rule below; the caption positions against the stage */
 }
-.sandbox__star.is-sheet .sandbox__star-btn {
+.sandbox__star.is-sheet .sandbox__shows {
   position: absolute;
   top: var(--space-3);
   right: max(var(--space-4), var(--safe-right));
 }
-.sandbox__star.is-sheet .sandbox__star-note {
+.sandbox__star.is-sheet .sandbox__caption {
   position: absolute;
   left: max(var(--space-3), var(--safe-left, 0px));
   right: max(var(--space-3), var(--safe-right));
   bottom: var(--space-3);
+  justify-items: stretch;
+  gap: var(--space-1);
+  pointer-events: none; /* text only: dragging through it still looks around */
+}
+.sandbox__star.is-sheet .sandbox__live {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  line-height: 1.35;
+  text-align: center;
+  background: rgb(0 0 0 / 0.75);
+}
+.sandbox__star.is-sheet .sandbox__star-note {
   padding: var(--space-1) var(--space-3);
   font-size: var(--step--2, 0.75rem);
   line-height: 1.35;
   text-align: center;
-  background: rgb(0 0 0 / 0.5);
+  background: rgb(0 0 0 / 0.75);
 }
 .sandbox__star.is-sheet .sandbox__star-note:empty {
   display: block;
@@ -468,7 +510,20 @@
   .sandbox__star {
     top: calc(var(--space-4) + 2.75rem);
   }
-  .sandbox__star.is-sheet .sandbox__star-btn {
+  .sandbox__star.is-sheet .sandbox__shows {
     top: calc(var(--space-4) + 2.75rem);
   }
+}
+
+/* A phone on its side: the stage is narrow too, so the buttons drop below the title here as well */
+@media (min-width: 640px) and (max-height: 500px) and (orientation: landscape) {
+  .sandbox__star.is-sheet .sandbox__shows {
+    top: calc(var(--space-4) + 2.75rem);
+  }
+}
+
+/* Locked during the dive: it must look locked */
+.sandbox input[type='range']:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
