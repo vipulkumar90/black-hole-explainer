@@ -118,7 +118,7 @@ vec2 toPixels(vec3 off, vec3 jx, vec3 jy) {
 vec3 faintStars(vec3 g, vec3 jx, vec3 jy, float scale, float density, float milky) {
   float crowd = smoothstep(0.35, 0.8, scale * sqrt(max(dot(jx, jx), dot(jy, jy))));
   float ref = scale * FINE;
-  vec3 mean = vec3(0.47, 0.44, 0.44) * density * (1.0 + milky) * ref * ref * ref;
+  vec3 mean = vec3(0.19, 0.18, 0.18) * density * (1.0 + milky) * ref * ref * ref;
   vec3 p = g * scale;
   vec3 cell = floor(p);
   float h = hash13(cell);
@@ -175,8 +175,8 @@ vec3 sky(vec3 dir, vec3 jx, vec3 jy) {
   float milky = min(9.0 * dot(photo, vec3(0.333)), 3.0);
   return photo * 0.55 + realStars(g, jx, jy) * uSkyOn
        + faintStars(g, jx, jy, 60.0, 0.05, milky) * 0.9
-       + faintStars(g, jx, jy, 130.0, 0.05, milky) * 0.6
-       + faintStars(g, jx, jy, 260.0, 0.05, milky) * 0.4;
+       + faintStars(g, jx, jy, 130.0, 0.08, milky) * 0.6
+       + faintStars(g, jx, jy, 260.0, 0.08, milky) * 0.4;
 }
 
 // ---------- accretion disk ----------

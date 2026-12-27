@@ -71,7 +71,7 @@ desktop** with touch controls (drag to orbit, pinch to zoom).
 - **Computed:** light bending, colour shift, clocks. **Made up:** toned-down colours and brightness, a time scale that is not the real one, a smooth start from your own camera, and no radiation. Sources: Andrew Hamilton, JILA, [Inside Black Holes](https://jila.colorado.edu/~ajsh/insidebh/schw.html).
 
 ## The real sky
-![Four directions round the black hole: the bright core of the Milky Way bent under the disk, a full ring of Milky Way, a small galaxy bent into two arcs, and the dim outer Milky Way](docs/sky.jpg)
+![Four directions round the black hole: the bright core of the Milky Way bent under the disk, a full ring of Milky Way, the Andromeda galaxy bent into two arcs, and the dim outer Milky Way](docs/sky.jpg)
 
 - `scripts/sky/build_sky.py` makes the sky files once from two open sources: the all-sky photo by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/) and the [HYG star database](https://github.com/astronexus/HYG-Database). It lines the photo up with the star catalogue and takes its stars out.
 - The shader looks the photo up along each bent ray, so clouds and galaxies smear into arcs. Stars are points, so they are drawn separately and stay sharp.
