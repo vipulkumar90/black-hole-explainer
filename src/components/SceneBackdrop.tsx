@@ -31,15 +31,15 @@ export type SceneHandle = {
   setGlide: (on: boolean) => void
   /** A PNG of the current view at an exact size (null if it could not be made). */
   snapshot: (width: number, height: number) => Promise<Blob | null>
-  /** Picture quality: 'auto' adapts to the device, 'high' is sharper and redraws detail when still. */
-  setQuality: (q: 'auto' | 'high') => void
+  /** Picture quality: 'auto' adapts to the device, 'high' is sharper and redraws detail when still, 'low' saves battery. */
+  setQuality: (q: 'low' | 'auto' | 'high') => void
   /** Look: 0 = real (Doppler brightness), 1 = cinematic (film-style even glow). */
   setCinema: (v: number) => void
 }
 
 /** Renderer methods added by the picture-quality work; optional so an older renderer still runs. */
 type QualityApi = {
-  setQuality?: (q: 'auto' | 'high') => void
+  setQuality?: (q: 'low' | 'auto' | 'high') => void
   setCinema?: (v: number) => void
 }
 
@@ -83,7 +83,7 @@ type Props = {
   /** Told whether the live WebGL picture is running (false: the static drawing is shown instead). */
   onWebgl?: (ok: boolean) => void
   /** Sandbox: picture quality and look (story keeps the defaults). */
-  quality?: 'auto' | 'high'
+  quality?: 'low' | 'auto' | 'high'
   cinema?: number
 }
 

@@ -13,6 +13,7 @@ import { CHAPTERS, chapterDomId, scrollToChapter, sceneFor, type ChapterId } fro
 import { StorySceneContext, type SceneOverride } from '../content/storyScene'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { usePeekLayout } from '../hooks/usePeekLayout'
+import { useRenderPrefs } from '../hooks/useRenderPrefs'
 import { PLATE_BREAKPOINT } from '../scene/view'
 import './StoryPage.css'
 
@@ -22,6 +23,7 @@ import './StoryPage.css'
  */
 export function StoryPage({ active }: { active: ChapterId | null }) {
   const { t } = useTranslation()
+  const { quality } = useRenderPrefs()
   const plate = useMediaQuery(`(min-width: ${PLATE_BREAKPOINT}px)`)
   // Phone, reading a chapter: the hole stays visible in a strip above the text. (A landscape phone is too short for
   // a strip: there the text covers the scene and drawing pauses.)
@@ -69,6 +71,7 @@ export function StoryPage({ active }: { active: ChapterId | null }) {
         gravity={scene.gravity}
         doppler={scene.doppler}
         peek={peek}
+        quality={quality === 'low' ? 'low' : 'auto'} // High is for the sandbox; the battery saver counts everywhere
         paused={!plate && !peekLayout && active !== null}
       />
       <div className="story-page-bg" aria-hidden="true" />

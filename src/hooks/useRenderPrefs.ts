@@ -1,12 +1,12 @@
 /**
- * The sandbox's picture preferences: Quality (auto | high) and Look (real | cinematic). Remembered in localStorage
+ * The sandbox's picture preferences: Quality (low | auto | high) and Look (real | cinematic). Remembered in localStorage
  * under `bhx-quality` and `bhx-look` (prefixed: every GitHub Pages site shares one storage). Bad or blocked storage
  * falls back to the defaults, so the page never breaks.
  */
 
 import { useCallback, useState } from 'react'
 
-export type Quality = 'auto' | 'high'
+export type Quality = 'low' | 'auto' | 'high'
 export type Look = 'real' | 'cinematic'
 
 const QUALITY_KEY = 'bhx-quality'
@@ -31,7 +31,7 @@ function write(key: string, value: string) {
 }
 
 export function useRenderPrefs() {
-  const [quality, setQ] = useState<Quality>(() => read(QUALITY_KEY, ['auto', 'high'], 'auto'))
+  const [quality, setQ] = useState<Quality>(() => read(QUALITY_KEY, ['low', 'auto', 'high'], 'auto'))
   const [look, setL] = useState<Look>(() => read(LOOK_KEY, ['real', 'cinematic'], 'real'))
   const setQuality = useCallback((q: Quality) => (write(QUALITY_KEY, q), setQ(q)), [])
   const setLook = useCallback((l: Look) => (write(LOOK_KEY, l), setL(l)), [])

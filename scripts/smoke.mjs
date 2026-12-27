@@ -352,6 +352,8 @@ for (const lang of ['en', 'ja']) {
   check(`prefs ${lang}: saved to bhx- keys`, stored[0] === 'high' && stored[1] === 'cinematic', String(stored))
   await p.reload({ waitUntil: 'networkidle' })
   check(`prefs ${lang}: remembered after reload`, (await q.isChecked()) && (await l.isChecked()))
+  await p.locator('input[name="bhx-quality"][value="low"]').check({ force: true })
+  check(`prefs ${lang}: Saver is saved`, (await p.evaluate(() => localStorage.getItem('bhx-quality'))) === 'low')
   await p.locator('input[name="bhx-quality"][value="auto"]').check({ force: true })
   await p.locator('input[name="bhx-look"][value="real"]').check({ force: true })
   // the old 'Show a star' switch is gone: the star exists only while Feed it a star runs

@@ -1,5 +1,5 @@
 /**
- * Two segmented choices for the sandbox: Picture quality (Auto / High) and Look (Real / Cinematic).
+ * Two segmented choices for the sandbox: Picture quality (Saver / Auto / High) and Look (Real / Cinematic).
  * Native radio inputs inside a fieldset, so arrow keys, focus and screen readers work with no extra code.
  */
 
@@ -59,6 +59,7 @@ export function RenderPrefs({ quality, look, onQuality, onLook }: Props) {
         value={quality}
         onChange={onQuality}
         options={[
+          { id: 'low', label: t('sandbox.quality.low') },
           { id: 'auto', label: t('sandbox.quality.auto') },
           { id: 'high', label: t('sandbox.quality.high') },
         ]}

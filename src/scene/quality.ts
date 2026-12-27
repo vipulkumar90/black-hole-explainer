@@ -22,6 +22,11 @@ export function scaleCeiling(dpr: number): number {
   return dpr
 }
 
+/** The battery saver's ceiling: 60 % of native in each direction, so about a third of the pixels. */
+export function saverCeiling(dpr: number): number {
+  return Math.max(0.5, 0.6 * dpr)
+}
+
 /** True when the render scale already gives one render pixel per screen pixel (or more): nothing to upscale or sharpen. */
 export function isNativeScale(scale: number, dpr: number): boolean {
   return scale >= dpr - 0.01

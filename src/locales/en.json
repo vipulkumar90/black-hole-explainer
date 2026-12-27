@@ -322,9 +322,11 @@
     },
     "quality": {
       "label": "Picture quality",
+      "low": "Saver",
       "auto": "Auto",
       "high": "High",
       "note": {
+        "low": "Saver uses less battery: a softer picture, drawn at most 30 times a second. The story pages use it too.",
         "auto": "Auto keeps the picture smooth by lowering detail while you move.",
         "high": "High is sharper and redraws extra detail when the view is still. It uses more battery."
       }

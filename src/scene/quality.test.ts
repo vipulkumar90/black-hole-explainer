@@ -7,6 +7,7 @@ import {
   isNativeScale,
   jitter,
   nativeDpr,
+  saverCeiling,
   scaleCeiling,
 } from './quality'
 
@@ -15,6 +16,11 @@ describe('scale ceiling', () => {
     expect(scaleCeiling(1)).toBe(1)
     expect(scaleCeiling(nativeDpr(2, false))).toBe(1.5)
     expect(scaleCeiling(nativeDpr(3, true))).toBe(2)
+  })
+  it('draws about a third of the pixels in the battery saver', () => {
+    expect(saverCeiling(1) ** 2).toBeCloseTo(0.36)
+    expect(saverCeiling(2)).toBeCloseTo(1.2)
+    expect(saverCeiling(0.5)).toBe(0.5)
   })
   it('treats a missing pixel ratio as 1', () => {
     expect(nativeDpr(0, false)).toBe(1)

@@ -20,7 +20,16 @@ import diskSrc from './disk.frag.glsl?raw'
 import { DEFAULT_ORBIT, EL_LIMIT, glideTowards, orbitsClose, stepTowards, wrapAngle, type Orbit } from './camera'
 import { showHud } from './hud'
 import { PostFX } from './postfx'
-import { REST_MS, accumWeight, bloomParams, isNativeScale, jitter, nativeDpr, scaleCeiling } from './quality'
+import {
+  REST_MS,
+  accumWeight,
+  bloomParams,
+  isNativeScale,
+  jitter,
+  nativeDpr,
+  saverCeiling,
+  scaleCeiling,
+} from './quality'
 import { finishProgram, programsDone, startProgram, type PendingProgram } from './glCompile'
 import {
   AHEAD,
@@ -123,8 +132,11 @@ type Options = {
   exact?: boolean
 }
 
-/** 'auto' adapts to the device; 'high' renders native resolution and supersamples edges while the camera rests. */
-export type Quality = 'auto' | 'high'
+/**
+ * 'auto' adapts to the device; 'high' renders native resolution and supersamples edges while the camera rests; 'low' is
+ * the battery saver: a smaller picture, 30 times a second.
+ */
+export type Quality = 'low' | 'auto' | 'high'
 
 /** Contrast-adaptive sharpen amount used when the picture is upscaled to the screen (0..1). */
 const SHARPEN = 0.6
@@ -205,9 +217,9 @@ export class BlackHoleRenderer {
 
   // quality governor
   private scale: number
-  private readonly maxScale: number
+  private maxScale: number
   private readonly steps: number
-  private readonly frameBudget: number // ms per frame we aim for (16.7 at 60 fps, 33.3 at the 30 fps cap)
+  private frameBudget: number // ms per frame we aim for (16.7 at 60 fps, 33.3 at the 30 fps cap)
   private frameTimes: number[] = []
   private firstAdapt = true
   private sustained = readSpeed() // render pixels per frame the device kept up with (0 = unknown)
@@ -480,11 +492,19 @@ export class BlackHoleRenderer {
 
   // ---------- public API ----------
 
-  /** 'auto' (default) or 'high': native resolution plus 2x2 supersampling once the camera has rested a moment. */
+  /**
+   * 'auto' (default), 'high': native resolution plus 2x2 supersampling once the camera has rested a moment, or 'low':
+   * the battery saver.
+   */
   setQuality(q: Quality) {
     if (q !== this.quality) {
       this.refineOff = false // choosing again is a fresh try
       this.refineSlow = 0
+      const low = q === 'low'
+      this.maxScale = low ? saverCeiling(this.dpr) : scaleCeiling(this.dpr)
+      this.scale = Math.min(this.scale, this.maxScale) // leaving the saver, the governor climbs back up
+      this.frameBudget = low || this.opts.coarsePointer ? 1000 / 30 : 1000 / 60
+      this.frameTimes = []
     }
     this.quality = q
     this.touch()
@@ -1066,7 +1086,7 @@ export class BlackHoleRenderer {
 
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick)
-    // 30 fps cap on touch devices: skip frames that arrive too early (small slack for timer jitter).
+    // 30 fps cap on touch devices and in the battery saver: skip frames that arrive too early (small slack for timer jitter).
     if (this.lastDraw && now - this.lastDraw < this.frameBudget - 4) return
     const dtMs = this.lastDraw ? now - this.lastDraw : 0
     this.lastDraw = now
@@ -1165,10 +1185,10 @@ export class BlackHoleRenderer {
     const px = this.rw * this.rh // pixels the scene was actually traced at
     if (avg > this.frameBudget * 1.45) {
       this.scale = Math.min(this.maxScale, Math.max(MIN_SCALE, this.scale * 0.82)) // never above the ceiling
-      this.sustained = px * 0.82
+      if (this.quality !== 'low') this.sustained = px * 0.82 // what the saver draws says nothing about this device's speed
     } else if (avg < this.frameBudget * 1.11) {
       this.scale = Math.min(this.maxScale, this.scale * 1.1)
-      this.sustained = Math.max(this.sustained, px)
+      if (this.quality !== 'low') this.sustained = Math.max(this.sustained, px)
     }
     if (this.scale !== before) this.resize()
     showHud(
