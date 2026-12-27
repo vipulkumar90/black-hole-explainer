@@ -536,12 +536,21 @@
       "fall": {
         "title": "Andrew Hamilton (JILA): Journey into a Schwarzschild black hole",
         "note": "What someone falling into a non-rotating black hole would see. A comparison for \"Fall in\"."
+      },
+      "skyPhoto": {
+        "title": "ESO/S. Brunier: The Milky Way panorama (2009), CC BY 4.0",
+        "note": "The photo of the whole sky behind the black hole. Changed for this page: straightened, its stars and planets removed, dark parts smoothed."
+      },
+      "skyStars": {
+        "title": "HYG star database by David Nash (Astronexus), CC BY-SA 4.0",
+        "note": "Positions, brightness and colours of the 21,000 brightest stars drawn in the sky."
       }
     },
     "approxTitle": "What this page simplifies",
     "approxLede": "Good explanations leave things out. These are the choices to know about.",
     "approx": {
       "picture": "The picture is a non-rotating (Schwarzschild) black hole drawn live. Light bending follows the real equations, but the disk's brightness and colours are an artistic model, not a simulation of real gas. Real black holes usually spin.",
+      "sky": "The sky is the real one, as seen from Earth: the Milky Way, its nebulae, the Andromeda galaxy and the Magellanic Clouds at their true places and sizes, and 21,000 real stars. From beside another black hole it would look different. Colours are those of a long-exposure photo, stronger than the eye would see. The faintest stars are invented, and the differences in brightness between stars are toned down.",
       "remnants": "The star-mass cut-offs for white dwarfs, neutron stars and black holes are rough. The real values shift with a star's composition, rotation and companions.",
       "tidal": "The stretching in “Falling in” uses the Newtonian estimate 2GML/r³. Close to a horizon the exact relativistic value differs by a modest factor, not by orders of magnitude.",
       "tde": "\"Feed it a star\" is a scale model, not a measurement. It plays back a gas simulation (smoothed particle hydrodynamics, 10,000 particles) with the hole's gravity (Paczynski-Wiita), the star's own gravity, pressure and shocks. The star is 13 times as wide as the horizon, which fits a Sun-like star at a hole of about 18,000 Suns. But its mass is a tenth of the hole's, far heavier than a real one. It starts on a tight orbit, so most of its gas comes back; around half would escape from a star falling in from far away. Shock heat only sets the colours, the fine strands in the gas are drawn along its flow, and an added drag makes the gas sink in quickly. The usual disk is faded out during the show so the star can be seen; nothing physical removes it. The exact shape of the settling gas depends on the number of particles.",
@@ -554,7 +563,7 @@
       "made": "Designed and built by Vipul Kumar.",
       "fonts": "Typefaces: Space Grotesk, Inter Tight and Zen Kaku Gothic New (SIL Open Font License), self-hosted through Fontsource.",
       "tech": "Built with React, TypeScript, Vite, i18next and react-router. The black hole is drawn with raw WebGL2.",
-      "original": "The shader, the text and the widgets are original. No third-party images are used."
+      "original": "The shader, the text and the widgets are original. The sky behind the black hole is made from a photo by ESO/S. Brunier (CC BY 4.0) and the HYG star database (CC BY-SA 4.0)."
     }
   },
   "lab": {

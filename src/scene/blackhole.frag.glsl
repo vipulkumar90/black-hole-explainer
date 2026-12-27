@@ -18,6 +18,9 @@ uniform int uSteps;        // max integration steps (quality tier)
 uniform float uGrain;      // film grain amount
 uniform float uPixelAngle; // angular size of one render pixel (rad)
 uniform float uCinema;     // 0 = real look (Doppler beaming, amber disk), 1 = film look (even brightness, white-hot thin disk)
+uniform sampler2D uSky;      // photo of the whole sky in galactic coordinates (its stars removed)
+uniform sampler2D uStars;    // the brightest real stars: two per cell of a cube map (scripts/sky/build_sky.py)
+uniform float uSkyOn;        // 0..1: fades those two in once they are loaded
 
 #ifdef STAR
 // "Feed it a star" (sandbox): compiled into a second copy of this shader, so every other page keeps the plain one.
@@ -77,32 +80,103 @@ float fbm(vec2 p) {
   return s;
 }
 
-// ---------- star field (sampled with the *bent* ray direction → lensing distortion for free) ----------
-vec3 starLayer(vec3 dir, float scale, float density) {
-  vec3 p = dir * scale;
-  vec3 cell = floor(p);
-  vec3 f = fract(p) - 0.5;
-  float h = hash13(cell);
-  if (h > density) return vec3(0.0);
-  vec3 jitter = vec3(hash13(cell + 11.0), hash13(cell + 23.0), hash13(cell + 37.0)) - 0.5;
-  // distance in cell units → radians (one cell ≈ 1/scale rad) → pixels, so every star is ~1 px wide
-  float dPx = length(f - jitter * 0.7) / (scale * uPixelAngle);
-  float mag = pow(hash13(cell + 5.0), 5.0);           // few bright, many faint
-  float core = exp(-dPx * dPx * 2.2) * (0.05 + 1.6 * mag);
-  float t = hash13(cell + 71.0);                        // colour temperature
-  vec3 tint = mix(vec3(1.0, 0.8, 0.62), vec3(0.74, 0.84, 1.0), t);
-  return tint * core;
+// ---------- the sky ----------
+// Sampled with the bent ray direction, so lensing comes for free. jx, jy: how far that direction moves per pixel.
+// Bending magnifies the sky or squeezes it: clouds are smeared to arcs, stars are points and stay round.
+
+// Turns world directions into galactic ones (x: centre of the Milky Way, z: its north pole).
+const mat3 GALAXY = mat3(0.221534, -0.928968, 0.296548,  0.173648, 0.336824, 0.925417,  -0.959567, -0.153516, 0.235932);
+const float FINE = 0.003;    // a typical pixel [rad]: fixes how bright stars too crowded to tell apart look together
+
+vec2 skyUv(vec3 g) {
+  return vec2(0.5 - atan(g.y, g.x) / (2.0 * PI), 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI);
 }
-vec3 sky(vec3 dir) {
-  vec3 c = starLayer(dir, 60.0, 0.07) * 1.2
-         + starLayer(dir, 130.0, 0.05) * 0.7
-         + starLayer(dir, 260.0, 0.04) * 0.45;
-  // barely-there dust band: texture, not haze
-  float bandY = dir.y * 2.6 + 0.35 * dir.x;   // x*x, not pow(): pow() of a negative base is undefined in GLSL
-  float band = exp(-bandY * bandY * 4.0);
-  float dust = fbm(vec2(atan(dir.z, dir.x) * 4.0, dir.y * 9.0));
-  c += vec3(0.012, 0.011, 0.016) * band * dust * dust;
-  return c;
+
+// The file holds the photo brightened, to keep its dark parts smooth.
+vec3 photoLight(vec3 c) { return pow(c, vec3(1.36)) * uSkyOn; }
+
+// The photo. Gradients by hand: atan() jumps at the seam.
+vec3 skyPhoto(vec3 g, vec3 jx, vec3 jy) {
+  float q = max(dot(g.xy, g.xy), 1e-4);
+  vec2 dx = vec2((g.y * jx.x - g.x * jx.y) / (q * 2.0 * PI), -jx.z / (sqrt(q) * PI));
+  vec2 dy = vec2((g.y * jy.x - g.x * jy.y) / (q * 2.0 * PI), -jy.z / (sqrt(q) * PI));
+  return photoLight(textureGrad(uSky, skyUv(g), dx, dy).rgb);
+}
+
+// Stars are about a pixel wide, so a coarse picture makes them big: dim them there, or the sky looks like snow.
+float finePixel() { return min(1.0, pow(0.001 / uPixelAngle, 0.75)); }
+
+// Offset on the sky -> offset in pixels (inverse of the matrix jx, jy).
+vec2 toPixels(vec3 off, vec3 jx, vec3 jy) {
+  float a = dot(jx, jx), b = dot(jx, jy), c = dot(jy, jy);
+  float u = dot(off, jx), v = dot(off, jy);
+  return vec2(c * u - b * v, a * v - b * u) / max(a * c - b * b, 1e-20);
+}
+
+// Invented faint stars, more of them where the Milky Way is bright. Where many share a pixel only their mean light is
+// left (no shimmer), the same on a coarse and a fine picture.
+vec3 faintStars(vec3 g, vec3 jx, vec3 jy, float scale, float density, float milky) {
+  float crowd = smoothstep(0.35, 0.8, scale * sqrt(max(dot(jx, jx), dot(jy, jy))));
+  float ref = scale * FINE;
+  vec3 mean = vec3(0.47, 0.44, 0.44) * density * (1.0 + milky) * ref * ref * ref;
+  vec3 p = g * scale;
+  vec3 cell = floor(p);
+  float h = hash13(cell);
+  if (crowd >= 1.0 || h > density * 4.0) return mean * crowd;
+  float here = min(9.0 * dot(photoLight(textureLod(uSky, skyUv(normalize(cell + 0.5)), 3.0).rgb), vec3(0.333)), 3.0);
+  if (h > density * (1.0 + here)) return mean * crowd;
+  vec3 jitter = vec3(hash13(cell + 11.0), hash13(cell + 23.0), hash13(cell + 37.0)) - 0.5;
+  vec3 off = (fract(p) - 0.5 - jitter * 0.7) / scale;
+  vec2 px = toPixels(off, jx, jy);
+  float depth = dot(off, g) / uPixelAngle;                       // dims stars that lie off the sphere
+  float mag = pow(hash13(cell + 5.0), 5.0);                       // few bright, many faint
+  float core = exp(-(dot(px, px) + depth * depth) * 2.2) * (0.05 + 1.1 * mag) * finePixel();
+  vec3 tint = mix(vec3(1.0, 0.8, 0.62), vec3(0.74, 0.84, 1.0), hash13(cell + 71.0));
+  return mix(tint * core, mean, crowd);
+}
+
+// The brightest stars of the real sky, each in its true place, brightness and colour.
+vec3 realStars(vec3 g, vec3 jx, vec3 jy) {
+  float pixel = sqrt(max(dot(jx, jx), dot(jy, jy)));
+  float fade = 1.0 - smoothstep(0.004, 0.009, pixel);             // a dot must stay smaller than a cell
+  if (fade <= 0.0) return vec3(0.0);
+  vec3 m = abs(g);
+  int axis = m.x >= m.y && m.x >= m.z ? 0 : m.y >= m.z ? 1 : 2;
+  vec3 q = axis == 0 ? g.yzx : axis == 1 ? g.zxy : g;             // q.z points out of the cube's face
+  float side = q.z < 0.0 ? -1.0 : 1.0;
+  int row = (axis * 2 + (q.z < 0.0 ? 1 : 0)) * 64;
+  ivec2 first = ivec2(floor((q.xy / abs(q.z) * 0.5 + 0.5) * 64.0 - 0.5));
+  vec3 area = cross(jx, jy);
+  float lens = clamp(uPixelAngle / sqrt(max(length(area), 1e-12)), 0.5, 2.0);   // magnified stars are brighter
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    ivec2 cell = first + ivec2(i & 1, (i >> 1) & 1);
+    if (min(cell.x, cell.y) < 0 || max(cell.x, cell.y) > 63) continue;
+    vec4 s = texelFetch(uStars, ivec2(cell.x * 2 + (i >> 2), row + cell.y), 0);
+    if (s.z == 0.0) continue;
+    vec3 at = normalize(vec3((vec2(cell) + s.xy) / 32.0 - 1.0, side));
+    at = axis == 0 ? at.zxy : axis == 1 ? at.yzx : at;
+    vec2 px = toPixels(g - at, jx, jy);
+    float light = exp(0.5 * (4.0 - (1.0 - s.z) * 9.5)) * lens * finePixel();   // magnitudes, with the huge real range narrowed
+    float wide = 1.0 + min(light * 0.45, 2.0);
+    float warm = s.w * 2.4 - 0.4;                                 // B-V colour index
+    vec3 tint = warm < 0.5 ? mix(vec3(0.62, 0.76, 1.0), vec3(1.0, 0.97, 0.94), smoothstep(-0.3, 0.5, warm))
+                           : mix(vec3(1.0, 0.97, 0.94), vec3(1.0, 0.66, 0.38), smoothstep(0.5, 1.8, warm));
+    c += tint * light * exp(-dot(px, px) * 2.2 / wide);
+  }
+  return c * fade;
+}
+
+vec3 sky(vec3 dir, vec3 jx, vec3 jy) {
+  vec3 g = GALAXY * dir;
+  jx = GALAXY * jx;
+  jy = GALAXY * jy;
+  vec3 photo = skyPhoto(g, jx, jy);
+  float milky = min(9.0 * dot(photo, vec3(0.333)), 3.0);
+  return photo * 0.55 + realStars(g, jx, jy) * uSkyOn
+       + faintStars(g, jx, jy, 60.0, 0.05, milky) * 0.9
+       + faintStars(g, jx, jy, 130.0, 0.05, milky) * 0.6
+       + faintStars(g, jx, jy, 260.0, 0.05, milky) * 0.4;
 }
 
 // ---------- accretion disk ----------
@@ -340,7 +414,6 @@ vec4 gasAlong(vec3 a, vec3 b, float fp) {
 // All edge tests use psi, the angle from straight in, because the impact parameter folds over at r = 1.5.
 
 const float B_CRIT = 2.598076;
-const float FINE = 0.003;    // a typical pixel [rad]: fixes how bright stars too crowded to tell apart look together
 
 // Angle between straight in and the edge of the black circle (same formula as shadowEdge() in physics/infall.ts).
 float edgeAngle() {
@@ -372,40 +445,10 @@ float gapAt(vec3 d, float edge) {
   return mix(b - B_CRIT, angle, underWay());
 }
 
-// As starLayer(), but jx, jy tell how far the sky direction moves per pixel. Bending and speed magnify the sky behind
-// and squeeze it near the edge: each star stays a round dot of about 1 px, and where many share a pixel only their mean
-// light is left (no shimmer).
-vec3 fallStars(vec3 dir, vec3 jx, vec3 jy, float scale, float density) {
-  float a = dot(jx, jx), b = dot(jx, jy), c = dot(jy, jy);
-  float area = max(a * c - b * b, 1e-20);                       // (sky area per pixel) squared
-  float crowd = smoothstep(0.35, 0.8, scale * sqrt(max(a, c)));
-  // Their mean light: the same on a coarse and a fine picture, and wherever the sky is bent (bending alone keeps brightness).
-  float ref = scale * FINE;
-  vec3 mean = vec3(0.47, 0.44, 0.44) * density * ref * ref * ref;
-  vec3 p = dir * scale;
-  vec3 cell = floor(p);
-  if (crowd >= 1.0 || hash13(cell) > density) return mean * crowd;
-  vec3 jitter = vec3(hash13(cell + 11.0), hash13(cell + 23.0), hash13(cell + 37.0)) - 0.5;
-  vec3 off = (fract(p) - 0.5 - jitter * 0.7) / scale;
-  float u = dot(off, jx), v = dot(off, jy);
-  vec2 px = vec2(c * u - b * v, a * v - b * u) / area;           // offset on the sky -> offset in pixels
-  float depth = dot(off, dir) / uPixelAngle;                     // starLayer() dims stars off its sphere: same here
-  float mag = pow(hash13(cell + 5.0), 5.0);
-  float core = exp(-(dot(px, px) + depth * depth) * 2.2) * (0.05 + 1.6 * mag);
-  vec3 tint = mix(vec3(1.0, 0.8, 0.62), vec3(0.74, 0.84, 1.0), hash13(cell + 71.0));
-  return mix(tint * core, mean, crowd);
-}
-
 vec3 fallSky(vec3 dir, vec3 jx, vec3 jy, float E) {
-  vec3 c = fallStars(dir, jx, jy, 60.0, 0.07) * 1.2
-         + fallStars(dir, jx, jy, 130.0, 0.05) * 0.7
-         + fallStars(dir, jx, jy, 260.0, 0.04) * 0.45;
-  if (uFallB < 0.2) c = mix(starLayer(dir, 60.0, 0.07) * 1.2 + starLayer(dir, 130.0, 0.05) * 0.7
-                          + starLayer(dir, 260.0, 0.04) * 0.45, c, underWay());   // the everyday stars, drawn out to arcs
+  vec3 c = sky(dir, jx, jy);
   float bandY = dir.y * 2.6 + 0.35 * dir.x;
   float band = exp(-bandY * bandY * 4.0);
-  float dust = fbm(vec2(atan(dir.z, dir.x) * 4.0, dir.y * 9.0));
-  c += vec3(0.012, 0.011, 0.016) * band * dust * dust;
   // Starlight too faint to show normally: squeezed and blueshifted it grows into a bright band (toned down a lot).
   float cloud = vnoise3(dir * 3.0) * 0.6 + vnoise3(dir * 7.0 + 5.0) * 0.4;
   float boost = max(1.0 / (E * E * E * E) - 1.0, 0.0);
@@ -487,12 +530,13 @@ void main() {
   float gap0 = gapAt(d0, edge);
   float px = max(fwidth(gap0), 1e-4);
   int rays = abs(gap0) < 2.5 * px + 0.05 ? 8 : 1;
-  vec3 col = vec3(0.0), skyDir;
+  vec3 col = vec3(0.0), skyDir = d0, from;
   float skyPart = 0.0;
   for (int k = 0; k < rays; k++) {
     vec2 o = k == rays - 1 ? vec2(0.0) : vec2((float(k) + 0.5) / 8.0, (float((k * 3) % 8) + 0.5) / 8.0) - 0.5;
     float part;
-    col += fallTrace(fallDir(gl_FragCoord.xy + o), edge, px, skyDir, part);   // the last ray is the pixel's middle
+    col += fallTrace(fallDir(gl_FragCoord.xy + o), edge, px, from, part);   // the last ray is the pixel's middle
+    if (part > 0.0) skyDir = from;                                 // rays that fell in saw no sky
     skyPart += part;
   }
   vec3 jx = dFdx(skyDir), jy = dFdy(skyDir);                       // outside the loop, where they are cheap and defined
@@ -535,8 +579,9 @@ float impactAt(vec2 frag) {
   return length(cross(camPos(), d));
 }
 
-// One ray through render-pixel position `frag`; returns linear light. pxB = change of b across one pixel (for edge AA).
-vec3 trace(vec2 frag, float pxB) {
+// One ray through render-pixel position `frag`; returns the linear light of all but the sky: `skyDir` is where the ray came
+// from, `skyPart` how much sky it shows. pxB = change of b across one pixel (for edge AA).
+vec3 trace(vec2 frag, float pxB, out vec3 skyDir, out float skyPart) {
   vec2 uv;
   vec3 dir = rayDirAt(frag, uv);
   vec3 pos = camPos();
@@ -638,7 +683,8 @@ vec3 trace(vec2 frag, float pxB) {
 #ifdef STAR
   if (halo.w < 1e3) col += trans * uStarOn * uStarOn * starCorona(halo);
 #endif
-  if (!captured) col += trans * cov * sky(normalize(vel));
+  skyDir = normalize(vel);
+  skyPart = captured ? 0.0 : trans * cov;
   return col;
 }
 
@@ -648,12 +694,19 @@ void main() {
   float b0 = impactAt(gl_FragCoord.xy);
   float pxB = fwidth(b0);
   int rays = abs(b0 - shadowB()) < 2.5 * pxB + 0.05 ? 8 : 1;
-  vec3 col = vec3(0.0);
+  vec3 col = vec3(0.0), skyDir = vec3(0.0, 0.0, 1.0), from;
+  float skyPart = 0.0;
   // one call of trace() for both cases: compilers copy the whole function per call, and it takes seconds to compile
   for (int k = 0; k < rays; k++) {
-    vec2 o = rays == 1 ? vec2(0.0) : vec2((float(k) + 0.5) / 8.0, (float((k * 3) % 8) + 0.5) / 8.0) - 0.5;
-    col += trace(gl_FragCoord.xy + o, pxB);
+    // the last ray is the pixel's middle: the sky is looked up along that one
+    vec2 o = k == rays - 1 ? vec2(0.0) : vec2((float(k) + 0.5) / 8.0, (float((k * 3) % 8) + 0.5) / 8.0) - 0.5;
+    float part;
+    col += trace(gl_FragCoord.xy + o, pxB, from, part);
+    if (part > 0.0) skyDir = from;   // rays that fell in saw no sky
+    skyPart += part;
   }
+  vec3 jx = dFdx(skyDir), jy = dFdy(skyDir);
+  if (skyPart > 0.0) col += skyPart * sky(skyDir, jx, jy);
   col /= float(rays);
 
   col = aces(col * mix(1.1, 0.9, uCinema));

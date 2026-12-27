@@ -14,6 +14,7 @@ play in a sandbox where a real-time gravitational-lensing shader bends light aro
 The black hole on the home page is ray-traced live on your GPU (WebGL2). The shader bends every ray of light around a
 non-rotating black hole, so you see the far side of the glowing disk wrapped over the top and under the bottom.
 The gas moving toward you looks brighter (Doppler beaming), and a thin photon ring marks light that circled the hole.
+Behind it is the real sky: the Milky Way with its nebulae and neighbour galaxies, and 21,000 real stars, all bent by the hole.
 
 ## What you can explore
 - What a black hole is (escape velocity) and how one forms, with an interactive widget in every chapter
@@ -69,6 +70,14 @@ desktop** with touch controls (drag to orbit, pinch to zoom).
 - Visitors who prefer reduced motion step through still pictures instead.
 - **Computed:** light bending, colour shift, clocks. **Made up:** toned-down colours and brightness, a time scale that is not the real one, a smooth start from your own camera, and no radiation. Sources: Andrew Hamilton, JILA, [Inside Black Holes](https://jila.colorado.edu/~ajsh/insidebh/schw.html).
 
+## The real sky
+![Four directions round the black hole: the bright core of the Milky Way bent under the disk, a full ring of Milky Way, a small galaxy bent into two arcs, and the dim outer Milky Way](docs/sky.jpg)
+
+- `scripts/sky/build_sky.py` makes the sky files once from two open sources: the all-sky photo by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/) and the [HYG star database](https://github.com/astronexus/HYG-Database). It lines the photo up with the star catalogue and takes its stars out.
+- The shader looks the photo up along each bent ray, so clouds and galaxies smear into arcs. Stars are points, so they are drawn separately and stay sharp.
+- It is the sky seen from Earth. The faintest stars are invented, and the colours are those of a long-exposure photo.
+- About 0.3 MB in total; phones load a smaller photo.
+
 ## Known limits and what is next
 - "Feed it a star" is a scale model: a realistic mass ratio, half of the gas escaping, and black hole spin are future work.
 - The show has not been timed on a wide range of phones yet.
@@ -92,6 +101,7 @@ src/
 │   ├── postfx.ts, quality.ts bloom and sharpen pass; pure quality helpers (render scale, refinement guard)
 │   ├── tde/                  the "Feed it a star" show: recording format and loading, timeline and camera, gas map
 │   ├── fall/                 the "Fall in" dive: its timeline and camera path
+│   ├── sky/                  loads the photo of the sky and the star catalogue
 │   ├── camera.ts             orbit camera math (limits, zoom, smooth easing), unit-tested
 │   ├── useOrbitControls.ts   drag / pinch / wheel / keyboard controls for the sandbox
 │   └── view.ts               camera framing shared by the shader and the HTML callouts
@@ -116,4 +126,4 @@ npm run build    # production build into dist/
 Tip: add `?debug` to the address (e.g. `/#/?debug`) to see the render size and frame rate on screen.
 
 ## License
-Code: MIT. Images of real black holes are credited to their sources on the site's Sources page.
+Code: MIT. `src/assets/sky-*.webp` are adapted from a photo by ESO/S. Brunier ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); `src/assets/stars.bin` is adapted from the HYG database by David Nash ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and stays under it). Images of real black holes are credited to their sources on the site's Sources page.

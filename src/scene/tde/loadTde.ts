@@ -1,4 +1,5 @@
 import tdeUrl from '../../assets/tde.bin?url'
+import { fetchBytes } from '../fetchBytes'
 import { decodeTde, type TdeData } from './tdeFile'
 
 let loading: Promise<TdeData> | null = null
@@ -13,13 +14,5 @@ export function loadTde(): Promise<TdeData> {
 }
 
 async function fetchTde(): Promise<TdeData> {
-  const res = await fetch(tdeUrl)
-  if (!res.ok) throw new Error(`star recording: HTTP ${res.status}`)
-  let bytes = new Uint8Array(await res.arrayBuffer())
-  // Some servers unpack .bin files on the way; only unzip what still starts with gzip's two marker bytes.
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    const plain = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-    bytes = new Uint8Array(await new Response(plain).arrayBuffer())
-  }
-  return decodeTde(bytes)
+  return decodeTde(await fetchBytes(tdeUrl))
 }

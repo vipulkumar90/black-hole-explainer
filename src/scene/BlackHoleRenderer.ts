@@ -32,6 +32,7 @@ import {
   type Turn,
 } from './fall/fallShow'
 import { GAS_SPAN, GasMap, sceneAngle } from './tde/GasMap'
+import { loadSky, STARS_H, STARS_W } from './sky/loadSky'
 import { loadTde } from './tde/loadTde'
 import { SHOW_SECONDS, STAR_STILLS, phaseAt, simTimeAt, stateAt, type ShowState, type StarPhase } from './tde/starShow'
 import type { TdeData } from './tde/tdeFile'
@@ -69,6 +70,9 @@ const UNIFORMS = [
   'uGrain',
   'uPixelAngle',
   'uCinema', // film look 0..1; the shader may not have it (yet), so the location can be null
+  'uSky',
+  'uStars',
+  'uSkyOn',
 ] as const
 
 /** The extra inputs of the shader copy that also draws the star and its gas. */
@@ -97,6 +101,8 @@ export type FallListener = (info: FallInfo | null, end?: StarEnd) => void
 /** After a fall [s]: the picture goes dark (only if it was stopped half-way), then the usual scene brightens. */
 const DIM = 0.4
 const BRIGHTEN = 1.2
+/** How long the real sky takes to appear once it is loaded. */
+const SKY_FADE_MS = 1200
 /** Easing rate [1/s] when the visitor asks to look ahead again. */
 const LOOK_BACK = 3
 
@@ -144,6 +150,10 @@ export class BlackHoleRenderer {
   private fallPending: PendingProgram | null = null
   private fallProg: WebGLProgram | null = null
   private fu: Locations<(typeof FALL_UNIFORMS)[number]> = {}
+
+  // The real sky: loaded in the background; until then (or if that fails) only the invented faint stars show.
+  private sky: { photo: WebGLTexture; stars: WebGLTexture; since: number } | null = null
+  private skyLoad: Promise<void> | null = null
 
   // loop state
   private raf = 0
@@ -255,6 +265,7 @@ export class BlackHoleRenderer {
     this.fallPending = null
     this.fallProg = null
     this.home = null
+    this.sky = null
     if (this.show !== null && this.tde) this.buildStar(this.tde) // a run carries on after a context restore
     if (this.fall !== null) this.compileFall()
     cancelAnimationFrame(this.initRaf)
@@ -262,6 +273,7 @@ export class BlackHoleRenderer {
     const prog = this.link(VERT, fragSrc)
     this.prog = prog
     this.buf = gl.createBuffer()
+    this.skyLoad = this.buildSky()
 
     // Browsers that offer KHR_parallel_shader_compile compile in the background; asking for the result right away
     // would stall the page for the whole compile (hundreds of ms on a phone). So poll for completion instead.
@@ -294,6 +306,47 @@ export class BlackHoleRenderer {
       this.finishInit(prog) // no extension: compile status is read now (and a failure throws to create())
       start()
     }
+  }
+
+  private async buildSky() {
+    const { gl } = this
+    const buf = this.buf
+    try {
+      const large = !this.opts.coarsePointer && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096
+      const { photo, stars } = await loadSky(large) // phones get the small photo: it takes a quarter of the memory
+      if (this.buf !== buf || !this.prog || this.lost) return photo.close() // disposed or rebuilt meanwhile
+      const texture = (filter: number) => {
+        const tex = gl.createTexture()!
+        gl.activeTexture(gl.TEXTURE2)
+        gl.bindTexture(gl.TEXTURE_2D, tex)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+        return tex
+      }
+      const photoTex = texture(gl.LINEAR_MIPMAP_LINEAR)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, photo)
+      gl.generateMipmap(gl.TEXTURE_2D)
+      const sharp = gl.getExtension('EXT_texture_filter_anisotropic') // lensing stretches the photo a lot
+      if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4)
+      photo.close()
+      const starTex = texture(gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, STARS_W, STARS_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, stars)
+      gl.activeTexture(gl.TEXTURE0)
+      this.sky = { photo: photoTex, stars: starTex, since: performance.now() }
+      this.touch()
+      this.requestDraw()
+    } catch (e) {
+      console.warn('[black hole] sky photo unavailable', e)
+    }
+  }
+
+  /** 0..1: the sky fades in while the scene is live; still pictures have it at once. */
+  private skyOn(): number {
+    if (!this.sky) return 0
+    return this.running && !this.opts.reducedMotion
+      ? Math.min(1, (performance.now() - this.sky.since) / SKY_FADE_MS)
+      : 1
   }
 
   /** Reads the compile/link result and sets up what needs a linked program: uniforms, the triangle, the attribute. */
@@ -713,9 +766,11 @@ export class BlackHoleRenderer {
       r.setView(computeView(width, height, 'sandbox'), width, height)
       // The shader may still be compiling in the background: wait for it (up to about 8 s).
       // (polled by time, not by animation frames: frames stop in a hidden tab)
-      const deadline = performance.now() + 8000
+      let deadline = performance.now() + 8000
       while (!r.ready && !failed && performance.now() < deadline) await new Promise((res) => setTimeout(res, 50))
       if (!r.ready || failed || r.lost) return null
+      await Promise.race([r.skyLoad, new Promise((res) => setTimeout(res, 4000))]) // better without the sky than no picture
+      deadline = performance.now() + 8000
       r.orbit = { ...r.target }
       r.gravity = r.gravityTarget
       r.doppler = r.dopplerTarget
@@ -767,6 +822,8 @@ export class BlackHoleRenderer {
     // Don't force-lose the context: React StrictMode/HMR re-mount on the same <canvas>, and getContext()
     // would hand back the lost context, so the second mount would show the fallback.
     for (const s of this.shaders) this.gl.deleteShader(s)
+    if (this.sky) for (const t of [this.sky.photo, this.sky.stars]) this.gl.deleteTexture(t)
+    this.sky = null
     this.gl.deleteBuffer(this.buf)
     this.gl.deleteProgram(this.prog)
     this.prog = null // also stops a pending compile poll
@@ -922,6 +979,14 @@ export class BlackHoleRenderer {
     if (u.uCinema) gl.uniform1f(u.uCinema, this.cinema) // absent until the shader declares it
     gl.uniform1f(u.uPixelAngle!, (2 * tanHalf) / h) // radians per render pixel: stars sized in pixels
     gl.uniform1f(u.uGrain!, this.opts.reducedMotion ? 0.03 : 0.05)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, this.sky?.photo ?? null)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, this.sky?.stars ?? null)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.uniform1i(u.uSky!, 2)
+    gl.uniform1i(u.uStars!, 3)
+    gl.uniform1f(u.uSkyOn!, this.skyOn())
     if (fall) {
       const { fu } = this
       gl.uniformMatrix3fv(fu.uLook!, false, fall.look)
@@ -960,6 +1025,7 @@ export class BlackHoleRenderer {
       this.gravity !== this.gravityGoal() ||
       this.doppler !== this.dopplerTarget ||
       this.tail !== null ||
+      (this.sky !== null && this.skyOn() < 1) ||
       this.fall !== null ||
       this.home !== null ||
       this.show !== null // a run changes every frame, and its gas must not be averaged into a refined picture

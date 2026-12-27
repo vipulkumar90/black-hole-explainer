@@ -13,7 +13,9 @@ export const SOURCES = [
   { id: 'tdeSim', url: 'https://svs.gsfc.nasa.gov/14000' },
   { id: 'tdeNasa', url: 'https://science.nasa.gov/resource/tidal-disruption-event' },
   { id: 'fall', url: 'https://jila.colorado.edu/~ajsh/insidebh/schw.html' },
+  { id: 'skyPhoto', url: 'https://www.eso.org/public/images/eso0932a/' },
+  { id: 'skyStars', url: 'https://github.com/astronexus/HYG-Database' },
 ] as const
 
 /** The simplifications worth knowing about, in the order they appear on the page. */
-export const APPROXIMATIONS = ['picture', 'remnants', 'tidal', 'tde', 'fall', 'hawking', 'gps'] as const
+export const APPROXIMATIONS = ['picture', 'sky', 'remnants', 'tidal', 'tde', 'fall', 'hawking', 'gps'] as const
