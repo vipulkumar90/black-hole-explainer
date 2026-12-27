@@ -20,6 +20,7 @@ Behind it is the real sky: the Milky Way with its nebulae and neighbour galaxies
 - What a black hole is (escape velocity) and how one forms, with an interactive widget in every chapter
 - The event horizon: how small Earth or the Sun would have to be to become a black hole
 - Gravitational lensing and the glowing accretion disk, rendered live on the GPU
+- A disk full of threads, dark lanes, knots and drifting sparks. Its detail is painted once and then only looked up, and each light ray is solved in the angle round the hole, so a picture takes about a sixth of the GPU time it used to
 - Time dilation: how much slower your clock ticks near the edge
 - Spaghettification, real black holes (Sgr A*, M87*, GW150914), Hawking radiation, and common myths
 - A **Lab** of small experiments: a **light-ray lab** (aim rays and fire a beam past a black hole: which escape, loop or are swallowed), an **Einstein ring** toy (line a galaxy up behind a lens), **two black holes merge** (hear and see a chirp like LIGO's GW150914), a **scale ladder** (horizon size from planet to giant) and **spin and the shadow** (the exact outline of a spinning black hole's shadow)
@@ -96,7 +97,8 @@ src/
 │   ├── widgets/           shared chapter widgets: Slider, Picker, Meter, Clocks, ScenePanel, number formatting
 │   └── lab/               the Lab experiments (RayLab, RingLab, MergerLab, ScaleLab, SpinLab), each with a pure, tested model
 ├── scene/                 the black hole renderer
-│   ├── blackhole.frag.glsl   GPU shader: traces each pixel's light ray around the black hole (anti-aliased edges, streaks, film look)
+│   ├── blackhole.frag.glsl   GPU shader: traces each pixel's light ray around the black hole (anti-aliased edges, film look)
+│   ├── disk.frag.glsl        Paints the disk's threads, lanes and knots once, into a texture the scene looks up
 │   ├── BlackHoleRenderer.ts  WebGL2 setup, animation loop, adaptive quality, pause/resume, context loss, photo snapshot
 │   ├── postfx.ts, quality.ts bloom and sharpen pass; pure quality helpers (render scale, refinement guard)
 │   ├── tde/                  the "Feed it a star" show: recording format and loading, timeline and camera, gas map

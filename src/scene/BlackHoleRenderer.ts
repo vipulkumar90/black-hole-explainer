@@ -16,6 +16,7 @@
  */
 
 import fragSrc from './blackhole.frag.glsl?raw'
+import diskSrc from './disk.frag.glsl?raw'
 import { DEFAULT_ORBIT, EL_LIMIT, glideTowards, orbitsClose, stepTowards, wrapAngle, type Orbit } from './camera'
 import { showHud } from './hud'
 import { PostFX } from './postfx'
@@ -73,6 +74,7 @@ const UNIFORMS = [
   'uSky',
   'uStars',
   'uSkyOn',
+  'uDisk',
 ] as const
 
 /** The extra inputs of the shader copy that also draws the star and its gas. */
@@ -154,6 +156,10 @@ export class BlackHoleRenderer {
   // The real sky: loaded in the background; until then (or if that fails) only the invented faint stars show.
   private sky: { photo: WebGLTexture; stars: WebGLTexture; since: number } | null = null
   private skyLoad: Promise<void> | null = null
+
+  // The disk's fine structure: painted once by its own small shader, then only looked up.
+  private diskPending: PendingProgram | null = null
+  private diskTex: WebGLTexture | null = null
 
   // loop state
   private raf = 0
@@ -273,6 +279,8 @@ export class BlackHoleRenderer {
     const prog = this.link(VERT, fragSrc)
     this.prog = prog
     this.buf = gl.createBuffer()
+    this.diskTex = null
+    this.diskPending = startProgram(gl, 'disk detail', VERT, diskSrc)
     this.skyLoad = this.buildSky()
 
     // Browsers that offer KHR_parallel_shader_compile compile in the background; asking for the result right away
@@ -288,7 +296,10 @@ export class BlackHoleRenderer {
     }
     const poll = () => {
       if (this.prog !== prog) return // disposed or rebuilt meanwhile
-      if (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
+      if (
+        parallel &&
+        !(gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR) && programsDone(gl, [this.diskPending]))
+      ) {
         this.initRaf = requestAnimationFrame(poll)
         return
       }
@@ -306,6 +317,40 @@ export class BlackHoleRenderer {
       this.finishInit(prog) // no extension: compile status is read now (and a failure throws to create())
       start()
     }
+  }
+
+  /** Paints the disk's fine structure into a texture. Throws if it cannot: without it there is no disk to show. */
+  private paintDisk() {
+    const { gl, diskPending } = this
+    this.diskPending = null
+    const prog = diskPending && finishProgram(gl, diskPending, 'BlackHoleRenderer')
+    if (!prog) throw new Error('disk detail shader failed')
+    const w = this.opts.coarsePointer ? 1024 : 2048
+    const h = w / 2
+    const tex = gl.createTexture()!
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texStorage2D(gl.TEXTURE_2D, Math.log2(w) + 1, gl.RGBA8, w, h)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    const sharp = gl.getExtension('EXT_texture_filter_anisotropic') // the disk is seen at a slant
+    if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8)
+    const fbo = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    gl.viewport(0, 0, w, h)
+    gl.useProgram(prog)
+    gl.uniform2f(gl.getUniformLocation(prog, 'uSize'), w, h)
+    const loc = gl.getAttribLocation(prog, 'aPos')
+    gl.enableVertexAttribArray(loc)
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.deleteFramebuffer(fbo)
+    gl.deleteProgram(prog)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.activeTexture(gl.TEXTURE0)
+    this.diskTex = tex
   }
 
   private async buildSky() {
@@ -369,6 +414,7 @@ export class BlackHoleRenderer {
     for (const n of UNIFORMS) this.u[n] = gl.getUniformLocation(prog, n)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW) // one big triangle
+    this.paintDisk()
     const loc = gl.getAttribLocation(prog, 'aPos')
     gl.enableVertexAttribArray(loc)
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -804,11 +850,13 @@ export class BlackHoleRenderer {
     this.post?.dispose()
     this.post = null
     this.runId++ // a download still under way has nowhere to go
-    for (const p of [this.starPending, this.fallPending]) {
+    for (const p of [this.starPending, this.fallPending, this.diskPending]) {
       for (const sh of p?.shaders ?? []) this.gl.deleteShader(sh)
       if (p) this.gl.deleteProgram(p.program)
     }
-    this.starPending = this.fallPending = null
+    this.starPending = this.fallPending = this.diskPending = null
+    this.gl.deleteTexture(this.diskTex)
+    this.diskTex = null
     this.gl.deleteProgram(this.starProg)
     this.gl.deleteProgram(this.fallProg)
     this.starProg = this.fallProg = null
@@ -983,7 +1031,10 @@ export class BlackHoleRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.sky?.photo ?? null)
     gl.activeTexture(gl.TEXTURE3)
     gl.bindTexture(gl.TEXTURE_2D, this.sky?.stars ?? null)
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, this.diskTex)
     gl.activeTexture(gl.TEXTURE0)
+    gl.uniform1i(u.uDisk!, 4)
     gl.uniform1i(u.uSky!, 2)
     gl.uniform1i(u.uStars!, 3)
     gl.uniform1f(u.uSkyOn!, this.skyOn())
