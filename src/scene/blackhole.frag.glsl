@@ -340,6 +340,7 @@ Ray follow(vec3 pos, vec3 vel, float g) {
   if (next < 1e-4) next += PI;
   for (int i = 0; i < 48; i++) {
     float step_ = min(0.3, 0.5 * (u + 0.2) / max(abs(w), 1e-4));
+    if (u > 1.0) step_ *= 0.3;                                    // inside the horizon the path turns sharply
     bool plane = a + step_ >= next;
     if (plane) step_ = next - a;
     float k = 0.5 * step_;

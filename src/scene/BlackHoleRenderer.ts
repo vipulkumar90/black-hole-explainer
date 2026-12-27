@@ -295,7 +295,7 @@ export class BlackHoleRenderer {
       else this.requestDraw()
     }
     const poll = () => {
-      if (this.prog !== prog) return // disposed or rebuilt meanwhile
+      if (this.prog !== prog || gl.isContextLost()) return // disposed, or rebuilt once the lost context is back
       if (
         parallel &&
         !(gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR) && programsDone(gl, [this.diskPending]))
